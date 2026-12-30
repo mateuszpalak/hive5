@@ -1579,3 +1579,7 @@ a decision, add or move the path here.
 ## D232: The primary button is felt again
 
 - `apps/web/src/styles.css` (`btn-primary`, `--honey-felt`)
+
+## D233: Home shows the apps that can be connected
+
+- `apps/web/src/app/`: `shell/HomeApps.tsx`, `use-integration-states.ts` (`useIntegrationApps`)

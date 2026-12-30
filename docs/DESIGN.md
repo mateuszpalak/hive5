@@ -117,7 +117,7 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
 - **Section panel** 264 px on `panel` (`shell/SectionPanel.tsx`) for the active section: a heading
   with an optional 24 px "+" (hidden on the section's own list page, where the page has its create button, D174;
   `NavItem.panelAction`: new message, agent, workflow, automation,
-  document; Home: the organization and project switcher instead), the section's **views**
+  document; Home: the organization and project switcher instead; at its bottom the logos of the apps that can be connected, `HomeApps`, D233), the section's **views**
   (`NavItem.useViews`, rows with a quiet count or a waiting chip, whose tooltip says what is counted, `NavView.countLabel`; they link to the same routes the
   page's tabs use, so nothing moves; a detail route marks the view it belongs to through
   `NavView.match`, e.g. a workflow run marks Runs; a view with `onSelect` is an action row, such as

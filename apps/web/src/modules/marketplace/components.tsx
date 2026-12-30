@@ -8,14 +8,19 @@ import { marketplaceMessages } from './messages';
 
 const { t } = marketplaceMessages;
 
-export function ItemIcon({ kind, icon, slug, size = 'md', className }: { kind: CatalogKind; icon: string | null; slug?: string; size?: 'sm' | 'md' | 'lg'; className?: string }) {
+export function ItemIcon({ kind, icon, slug, size = 'md', className }: { kind: CatalogKind; icon: string | null; slug?: string; size?: 'xs' | 'sm' | 'md' | 'lg'; className?: string }) {
   const Icon = itemIconGlyph(icon) ?? KIND_META[kind].icon;
   const src = isEmojiIcon(icon) || isItemIconKey(icon) ? null : icon;
-  if (kind === 'agent') return <Avatar kind="agent" name="" src={src} slug={slug ?? null} size={({ sm: 'md', md: 'lg', lg: 'xl' } as const)[size]} {...(className ? { className } : {})} />;
+  if (kind === 'agent') return <Avatar kind="agent" name="" src={src} slug={slug ?? null} size={({ xs: 'sm', sm: 'md', md: 'lg', lg: 'xl' } as const)[size]} {...(className ? { className } : {})} />;
   const pickedByPerson = isItemIconKey(icon) && kind !== 'app' && kind !== 'provider';
   const brand = pickedByPerson ? null : findItemBrand(kind, slug, src);
   if (brand) return <BrandTile brand={brand} size={size} {...(className ? { className } : {})} />;
-  const box = { sm: 'size-8 rounded-md [&>svg]:size-4', md: 'size-10 rounded-lg [&>svg]:size-5', lg: 'size-14 rounded-2xl border border-line-strong bg-panel text-ink [&>svg]:size-6' }[size];
+  const box = {
+    xs: 'size-6 rounded-sm [&>svg]:size-3.5',
+    sm: 'size-8 rounded-md [&>svg]:size-4',
+    md: 'size-10 rounded-lg [&>svg]:size-5',
+    lg: 'size-14 rounded-2xl border border-line-strong bg-panel text-ink [&>svg]:size-6',
+  }[size];
   return (
     <span aria-hidden className={cn('grid shrink-0 place-items-center bg-raised text-muted', box, className)}>
       <Icon strokeWidth={1.7} />

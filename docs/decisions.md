@@ -5587,3 +5587,23 @@ Decision of the owner (2026-12-30), after using the flat button; supersedes D224
 Consequences: `btn-primary` in `apps/web/src/styles.css`, so every honey button changes together. Text sizes, control heights and corners of D224 stay.
 
 PRs: `feat/felt-button-sentry-logo` (PLQ-987).
+
+<a id="d233"></a>
+## D233 (2026-12-30) Home shows the apps that can be connected
+
+Context: PLQ-988. Integrations were visible only in Settings and in the Marketplace.
+
+Decision of the owner (2026-12-30), with a screenshot of another application:
+
+- **At the bottom of the Home panel** are the logos of the apps that can be integrated, with the number of connected ones and an arrow.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **Connected apps come first**, the others are grey. With none connected all are in colour and the row says "Connect apps".
+- **All apps of the Marketplace** are shown, installed or not, so a new organization sees what it can connect.
+- **A click** opens the integrations in Settings for admins. It opens the apps in the Marketplace for everybody else, and for admins while no app is installed.
+- **An app the organization turned off** is not shown.
+
+Consequences: web only. The `catalog.icon` slot has a 24 px size (`xs`).
+
+PRs: `feat/home-connected-apps` (PLQ-988).
