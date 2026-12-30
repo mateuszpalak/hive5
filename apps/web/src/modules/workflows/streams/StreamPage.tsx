@@ -79,7 +79,6 @@ function Spend({ stream }: { stream: WorkStreamDetail }) {
   const { limits, spend } = stream;
   if (!limits) return null;
   const facts = [
-    t('paysYou'),
     `${t('spent')} ${t('spentOf', { spent: formatCost(spend.costUsd, spend.partial), budget: formatCost(limits.budgetUsd, false) })}`,
     t('startsUsed', { used: spend.starts, max: limits.maxStarts }),
     t('parallelMax', { count: limits.maxParallel }),

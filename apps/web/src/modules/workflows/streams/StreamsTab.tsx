@@ -111,7 +111,8 @@ function StreamRow({ stream }: { stream: WorkStreamSummary }) {
           <span className="min-w-0 truncate text-sm font-medium">{stream.title}</span>
           <Badge tone={tone}>{label}</Badge>
           <span className="text-xs text-muted sm:ml-auto">
-            {mine ? t('paysYou') : t('paysName', { name: stream.payer.name })} · {relativeTime(stream.createdAt)}
+            {!mine && `${t('paysName', { name: stream.payer.name })} · `}
+            {relativeTime(stream.createdAt)}
           </span>
         </span>
         <GroupCounts counts={stream.counts} mine={mine} />

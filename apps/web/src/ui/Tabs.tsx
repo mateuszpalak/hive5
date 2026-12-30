@@ -55,7 +55,7 @@ export function Tabs<T extends string>({
   const indicator = INDICATOR[variant];
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   return (
-    <div role="tablist" className={cn('flex overflow-x-auto scrollbar-thin', LIST[variant], className)}>
+    <div role="tablist" className={cn('flex overflow-x-auto overflow-y-hidden scrollbar-thin', LIST[variant], className)}>
       {items.map((it, i) => {
         const selected = it.id === value;
         return (

@@ -5550,3 +5550,25 @@ Engineering choices for the owner to review in the pull request, not owner decis
 Consequences: migrations 228 (`agent_review_flows`) and 557 (`workflow_browser_checks.recording`), one route under `/api/agents/reviews`, runner feature `browser_recording` (an older device checks without recording), catalog versions `qa-tester` 0.1.3 and `implementer` 0.1.1.
 
 PRs: `feat/plq-979-review-flow` (PLQ-979).
+
+<a id="d231"></a>
+## D231 (2026-12-30) The status bar shows one value per item, "Pays you" is gone, and edit pages follow D216
+
+Context: PLQ-981, remarks of the owner on the calmer look (PLQ-970), with screenshots.
+
+Decision of the owner (2026-12-30); changes D216 (more screens) and D223 (the status bar), and narrows how D9 is shown:
+
+- **Status bar:** less on the surface.
+- **"Pays: you" is not shown.** The person knows it.
+- **The "…" menu** of an edit page and of a knowledge document is in the top bar, left of the search, like on the other screens.
+- **A workflow run** does not move when a person switches between Overview and Diagram.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **One value per item.** The bar shows the fullest limit and the fuller of CPU and memory. Every value with a warning is shown, so nothing important hides. The battery shows when it is low, another machine when it is busy, agents only when one works. The rest is in the tooltips.
+- **Who pays stays** when it is somebody else or nobody, before a run or an automation starts, and in the details of a decision, because there it is a part of what a person agrees to. Who pays for a run does not change (D9).
+- **The run page** has one left edge at full width in both views, like the page of an agent run (D200).
+
+Consequences: web only. `FormBar` from `@/shell` puts `more` into the top bar.
+
+PRs: `fix/plq-981-calmer-details` (PLQ-981).
