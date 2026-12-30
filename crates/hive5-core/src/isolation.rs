@@ -1968,6 +1968,15 @@ pub fn create_file_at(dir: &std::os::fd::OwnedFd, name: &str, bytes: &[u8], mode
     std::fs::File::from(fd).write_all(bytes)
 }
 
+pub fn point_temp_env_at(dir: &Path, env: &mut BTreeMap<String, String>) {
+    let value = dir.to_string_lossy();
+    for key in ["TMPDIR", "TMP", "TEMP", "CLAUDE_CODE_TMPDIR"] {
+        env.insert(key.into(), value.to_string());
+    }
+    env.insert("TMPPREFIX".into(), format!("{value}/zsh"));
+    env.insert("CLANG_MODULE_CACHE_PATH".into(), format!("{value}/clang-module-cache"));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3114,6 +3123,16 @@ mod tests {
         assert_eq!(kept, vec![(real.clone(), real), (missing.clone(), missing)], "a default entry that is a link is dropped");
         let e = seatbelt_config_binds(checked, std::slice::from_ref(&linked)).unwrap_err();
         assert!(e.message.contains("is a link"), "{}", e.message);
+    }
+
+    #[test]
+    fn claude_code_and_other_tools_use_the_temp_folder_of_the_session() {
+        let mut env: BTreeMap<String, String> = [("CLAUDE_CODE_TMPDIR", "/tmp"), ("TMPDIR", "/tmp")].map(|(k, v)| (k.into(), v.into())).into();
+        point_temp_env_at(Path::new("/tmp/hive5-core-501/t/abc"), &mut env);
+        for key in ["TMPDIR", "TMP", "TEMP", "CLAUDE_CODE_TMPDIR"] {
+            assert_eq!(env[key], "/tmp/hive5-core-501/t/abc", "{key}");
+        }
+        assert!(env.values().all(|v| v.starts_with("/tmp/hive5-core-501/t/abc")), "{env:?}");
     }
 
     #[cfg(unix)]

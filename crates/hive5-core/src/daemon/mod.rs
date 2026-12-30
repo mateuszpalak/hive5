@@ -355,12 +355,7 @@ impl Daemon {
             }
             dir
         };
-        let value = dir.to_string_lossy().into_owned();
-        for key in ["TMPDIR", "TMP", "TEMP"] {
-            env.insert(key.into(), value.clone());
-        }
-        env.insert("TMPPREFIX".into(), format!("{value}/zsh"));
-        env.insert("CLANG_MODULE_CACHE_PATH".into(), format!("{value}/clang-module-cache"));
+        isolation::point_temp_env_at(&dir, env);
         Ok(dir)
     }
 
