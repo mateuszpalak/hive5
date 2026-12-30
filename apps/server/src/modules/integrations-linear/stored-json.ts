@@ -7,6 +7,7 @@ const linearContextSchema = z.looseObject({
   identifier: z.string().optional(),
   stateId: z.string().nullish(),
   teamId: z.string().nullish(),
+  projectId: z.string().nullish(),
   updatedAt: z.string().nullish(),
   removed: z.boolean().optional(),
 });

@@ -1,15 +1,15 @@
 # plugins/linear
 
 App plugin **Linear** (PLAN §7, §11). Versions are immutable from the first release on (D90) and hot-swapped by `PluginRegistry`;
-0.1.0 is the first release.
+0.1.0 is the first release, 0.1.1 lists the Linear projects (`taskSync.listProjects`, D234).
 
 ```
-plugins/linear/0.1.0/manifest.json   # kind: app, settings, webhooks, tools, actions
-plugins/linear/0.1.0/index.ts        # defineAppPlugin(...)
-plugins/linear/0.1.0/client.ts       # GraphQL client (fetch from AppContext)
-plugins/linear/0.1.0/mapping.ts      # Linear ⇄ Hive5 (priority, state ⇄ column, project mapping)
-plugins/linear/0.1.0/webhook.ts      # Linear-Signature (HMAC-SHA256, replay window 5 min), payload parsing
-plugins/linear/0.1.0/tools.ts        # agent tools + workflow actions
+plugins/linear/0.1.1/manifest.json   # kind: app, settings, webhooks, tools, actions
+plugins/linear/0.1.1/index.ts        # defineAppPlugin(...)
+plugins/linear/0.1.1/client.ts       # GraphQL client (fetch from AppContext)
+plugins/linear/0.1.1/mapping.ts      # Linear ⇄ Hive5 (priority, state ⇄ column, project mapping)
+plugins/linear/0.1.1/webhook.ts      # Linear-Signature (HMAC-SHA256, replay window 5 min), payload parsing
+plugins/linear/0.1.1/tools.ts        # agent tools + workflow actions
 plugins/linear/tests/                # vitest (outside the version dir, so it is not part of the hash)
 ```
 

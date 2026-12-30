@@ -57,6 +57,7 @@ interface LinearTaskSyncLike {
   version: 1;
   listIssues(ctx: Ctx, opts: { updatedSince?: string | null; after?: string | null; first?: number }): Promise<{ issues: LinearIssueLike[]; hasNextPage: boolean; endCursor: string | null }>;
   getIssue(ctx: Ctx, id: string): Promise<LinearIssueLike | null>;
+  listProjects?(ctx: Ctx): Promise<{ id: string; name: string; status: string | null }[]>;
   toTaskFields(issue: LinearIssueLike, settings: LinearSettingsShape): LinearTaskFieldsLike;
   verifyWebhook(settings: LinearSettingsShape, req: WebhookRequest, now?: number): boolean;
   parseWebhook(body: unknown): ParsedWebhookLike | null;
@@ -79,6 +80,8 @@ export interface LinearTaskContext {
   teamId: string | null;
   teamKey: string | null;
   assigneeEmail: string | null;
+  projectId: string | null;
+  projectName: string | null;
   updatedAt: string | null;
   removed?: boolean;
 }
@@ -112,6 +115,7 @@ export const SYSTEM: Actor = { kind: 'system' };
 export const LINEAR = { origin: 'linear' } as const;
 export const KV_STATUS = 'tasks.syncStatus';
 export const KV_WATERMARK = 'tasks.watermark';
+export const KV_CHOICES = 'tasks.projectChoices';
 export const MODULE_ID = 'integrations-linear';
 
 export interface LinearDeps {

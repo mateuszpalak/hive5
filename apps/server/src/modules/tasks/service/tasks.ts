@@ -96,7 +96,7 @@ export function createTaskQueries(deps: Pick<TasksDeps, 'db'>) {
 
   async function listTasks(filter: TaskFilter): Promise<Task[]> {
     if (!filter.projectId && !filter.orgId) throw new Error('listTasks: projectId or orgId is required');
-    const where: string[] = [];
+    const where: string[] = ['NOT source_hidden'];
     const params: unknown[] = [];
     const p = (v: unknown) => {
       params.push(v);
@@ -143,7 +143,17 @@ export function createTaskQueries(deps: Pick<TasksDeps, 'db'>) {
     return !!row;
   }
 
-  return { findTaskByDedupeKey, listTasks, findBySource, isTombstoned };
+  async function listBySource(projectId: Id, kind: Task['source']['kind']): Promise<Task[]> {
+    const rows = await db.unsafe<TaskRow[]>(`SELECT ${TASK_COLS} FROM tasks WHERE project_id = $1 AND source_kind = $2`, [projectId, kind]);
+    return rows.map(rowToTask);
+  }
+
+  async function setHidden(taskIds: readonly Id[], hidden: boolean): Promise<void> {
+    if (taskIds.length === 0) return;
+    await db`UPDATE tasks SET source_hidden = ${hidden} WHERE id = ANY(${[...taskIds]}::uuid[])`;
+  }
+
+  return { findTaskByDedupeKey, listTasks, findBySource, listBySource, setHidden, isTombstoned };
 }
 
 export interface TaskCreationParts {
@@ -441,7 +451,7 @@ export function createTaskMoves(deps: TasksDeps, boards: Pick<TaskBoardStore, 'e
       const columns = await ensureColumns(tx, { id: row.boardId, orgId: row.orgId, projectId: row.projectId });
       if (!columns.some((c) => c.key === input.status)) throw badRequest(sm('unknownColumn', { status: input.status }));
       const others = await tx<{ id: Id; position: number }[]>`
-        SELECT id, position FROM tasks WHERE board_id = ${row.boardId} AND status = ${input.status} AND id <> ${taskId}
+        SELECT id, position FROM tasks WHERE board_id = ${row.boardId} AND status = ${input.status} AND id <> ${taskId} AND NOT source_hidden
         ORDER BY position, number FOR UPDATE`;
       const index = input.index ?? others.length;
       let pos = positionAt(

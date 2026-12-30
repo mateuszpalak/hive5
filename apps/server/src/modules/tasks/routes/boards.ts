@@ -31,7 +31,7 @@ export function registerBoardRoutes(rt: TaskRoutes): void {
     const boardColumns = Object.fromEntries(boards.map((b, i) => [b.id, lists[i]!]));
     const columns = board ? boardColumns[board.id]! : unionColumns(lists);
     const tasks = await service.listTasks({ projectId: project.id, ...(board ? { boardId: board.id } : {}), limit: 5000 });
-    const counts = await ctx.db<{ boardId: Id; n: number }[]>`SELECT board_id, count(*)::int AS n FROM tasks WHERE project_id = ${project.id} GROUP BY board_id`;
+    const counts = await ctx.db<{ boardId: Id; n: number }[]>`SELECT board_id, count(*)::int AS n FROM tasks WHERE project_id = ${project.id} AND NOT source_hidden GROUP BY board_id`;
     const boardCounts = Object.fromEntries(boards.map((b) => [b.id, counts.find((c) => c.boardId === b.id)?.n ?? 0]));
     return { project: { id: project.id, name: project.name, slug: project.slug }, board: board ?? null, boards, columns, boardColumns, boardCounts, tasks };
   });

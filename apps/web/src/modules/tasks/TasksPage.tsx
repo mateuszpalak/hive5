@@ -7,7 +7,7 @@ import { useBoard, useMoveTask, useTaskDetail, useTasksRealtime } from './api';
 import { Board } from './Board';
 import { BoardsDialog, BoardSwitcher } from './boards';
 import { ColumnsDialog, CreateTaskDialog } from './dialogs';
-import { collectLabels, EMPTY_FILTERS, matchesFilters, pickView, taskKeyPrefix, type TaskFilters } from './logic';
+import { collectLabels, collectLinearProjects, EMPTY_FILTERS, matchesFilters, pickView, taskKeyPrefix, type TaskFilters } from './logic';
 import { AllTasks } from './AllTasks';
 import { TaskDrawerHost } from './TaskDrawerHost';
 import { BoardHeader, FilterBar } from './TasksToolbar';
@@ -89,6 +89,7 @@ function ProjectTasks() {
     [allTasks, filters, source, search.view, user.id, keyPrefix],
   );
   const labels = useMemo(() => collectLabels(allTasks), [allTasks]);
+  const linearProjects = useMemo(() => collectLinearProjects(allTasks), [allTasks]);
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
     for (const t of allTasks) c[t.status] = (c[t.status] ?? 0) + 1;
@@ -122,7 +123,7 @@ function ProjectTasks() {
             onBoards={() => setBoardsOpen(true)}
           />
           {boards && <BoardSwitcher boards={boards} value={allBoards ? 'all' : (shownBoard?.id ?? view)} onChange={(v) => setView(v)} className="mx-4 mt-2 md:hidden" />}
-          <FilterBar filters={filters} onChange={setFilters} source={source} onSource={setSource} labels={labels} shown={visible.length} total={allTasks.length} />
+          <FilterBar filters={filters} onChange={setFilters} source={source} onSource={setSource} labels={labels} linearProjects={linearProjects} shown={visible.length} total={allTasks.length} />
           <div className="min-h-0 flex-1">
             {board.isLoading ? (
               <div className="flex h-full items-center justify-center">

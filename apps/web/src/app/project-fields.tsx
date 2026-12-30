@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { Badge, Button, Field, Input, Textarea } from '@/ui';
+import { LinearProjectsField } from './LinearProjectsField';
 import type { ProjectDraft, ProjectDraftErrors } from './project-draft';
 import { projectSetupMessages } from './project-setup.messages';
 import { projectMessages } from './project.messages';
@@ -60,9 +61,7 @@ export function ProjectIntegrationFields({
   return (
     <div className="space-y-5">
       <IntegrationConnection slug="linear" state={stateOf('linear')} onConnect={onConnect}>
-        <Field label={t('edit.linearProject')} help={setup.t('linearHelp')}>
-          {(p) => <Input {...p} value={draft.linearProjectId} onChange={(e) => onChange({ linearProjectId: e.target.value })} autoComplete="off" className="font-mono text-sm" />}
-        </Field>
+        <LinearProjectsField chosen={draft.linearProjects} onChange={(linearProjects) => onChange({ linearProjects })} connected={stateOf('linear') !== 'not_connected'} />
         {legacyLinearTeam && (
           <Field label={t('edit.linearTeam')} help={t('edit.linearTeamHelp')}>
             {(p) => <Input {...p} value={draft.linearTeamId} onChange={(e) => onChange({ linearTeamId: e.target.value })} autoComplete="off" />}

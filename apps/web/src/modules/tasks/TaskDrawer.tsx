@@ -7,6 +7,8 @@ import { Comments } from './Comments';
 import { AssignAgentDialog, RunWorkflowDialog } from './dialogs';
 import { ActivitySection, AgentRunsSection, ContextSection, Description, DrawerSection, EditableTitle, Prop, QUIET_FIELD, type RunsWaitingAbove } from './drawer-sections';
 import { cardLive, dateFromInput, dateInputValue, formatDate, PRIORITY_LABEL, SOURCE_LABEL } from './format';
+import { linearProjectMessages } from './linear-projects.messages';
+import { linearProjectOf } from './logic';
 import { ActorAvatar } from './parts';
 import { DueDateField } from './DueDateField';
 import { AssigneeSelect, LabelsInput, PrioritySelect, StatusSelect } from './pickers';
@@ -117,9 +119,11 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
   const board = detail.boards?.find((b) => b.id === task.boardId) ?? null;
   const isDone = columns.find((c) => c.key === task.status)?.isDone ?? false;
   const needsSomeone = !isDone && !runShownAbove && !cardLive(task) && task.assignee?.kind !== 'user';
+  const linearProject = linearProjectOf(task)?.name;
   const detailsSummary = [
     `${t('priority')}: ${PRIORITY_LABEL[task.priority].toLowerCase()}`,
     (detail.boards?.length ?? 0) > 1 ? board?.name : null,
+    linearProject,
     ...task.labels,
     task.dueAt ? formatDate(task.dueAt) : null,
   ]
@@ -137,6 +141,7 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
         <div className="flex flex-col gap-3.5 p-4">
           <EditableTitle key={task.id} value={task.title} onSave={(title) => update.mutate({ title })} />
+          {task.hidden && <p className="text-sm text-muted">{linearProjectMessages.t('hiddenByLinear')}</p>}
           <dl className="flex flex-col text-sm">
             <Prop label={t('status')}>
               <StatusSelect value={task.status} onChange={(status) => update.mutate({ status })} columns={columns} className={cn('h-control-sm', QUIET_FIELD)} />
@@ -189,6 +194,7 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
                   />
                 </Prop>
               )}
+              {linearProject && <Prop label={linearProjectMessages.t('linearProject')}>{linearProject}</Prop>}
               {showLabels && (
                 <Prop label={t('labels')}>
                   <LabelsInput value={task.labels} onChange={(labels) => update.mutate({ labels })} suggestions={labelSuggestions} quiet autoFocus={adding.labels} />

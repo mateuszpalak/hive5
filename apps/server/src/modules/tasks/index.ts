@@ -10,6 +10,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
   for (const name of ['tasks', 'chatTasks', 'agentTasks'] as const) ctx.services.provide(name, service);
   ctx.services.provide('taskSync', {
     findBySource: service.findBySource,
+    listBySource: service.listBySource,
+    setHidden: service.setHidden,
     isTombstoned: service.isTombstoned,
     createTask: service.createTask,
     updateTask: service.updateTask,

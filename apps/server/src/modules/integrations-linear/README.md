@@ -16,7 +16,7 @@ is the `linear` plugin's `plugin_kv` (watermark and last sync).
 |---|---|
 | `index.ts` | manifest (`optional: true`, `requires: ['tasks']`, settings), bus listeners, scheduler |
 | `settings.ts` | `HIVE_TASKS_LINEAR_SCHEDULER=0` disables the periodic pull (the name predates the module) |
-| `routes.ts` | `GET /api/tasks/linear/status` (member), `POST /api/tasks/linear/sync` (admin), `POST /api/plugins/linear/webhook?org=<orgId>` (no session; Linear signature verified before anything else is said: not installed, not configured, no secret and a bad signature are the same 401; a repeated delivery is ignored). The paths are unchanged so older clients keep working |
+| `routes.ts` | `GET /api/tasks/linear/status` (member), `POST /api/tasks/linear/sync` (admin), `GET /api/tasks/linear/projects` (admin; the Linear projects to choose from, or why they cannot be listed), `POST /api/plugins/linear/webhook?org=<orgId>` (no session; Linear signature verified before anything else is said: not installed, not configured, no secret and a bad signature are the same 401; a repeated delivery is ignored). The paths are unchanged so older clients keep working |
 | `bridge.ts` | the sync through the `linear` app plugin's `taskSync` extension |
 | `stored-json.ts` | D96: zod decoding of the stored `tasks.context.linear` with a logged safe fallback |
 | `routing.ts` | PLQ-456 (D36): pure routing of a Linear issue to a project and board, and of label references to a repository |
@@ -37,7 +37,8 @@ decrypted settings come from the marketplace service (`getInstalledItem` + `getA
   project = a Hive5 project. Where a new issue lands (`routeIssue` in `routing.ts`):
   1. the plugin's `projectMapping`, in the order Linear project, label (`etykieta:Nazwa` / `label:Nazwa`),
      team; the target is `slug` or `slug/board` (board slug, id or name);
-  2. a project whose settings name the issue's Linear project (`linearProjectId`);
+  2. a project that chose the issue's Linear project (`linearProjectIds`, `none` = without a project, D234), then one
+     that names it in the older `linearProjectId`;
   3. the boards linked to the issue's team, when they all belong to one project;
   4. a project whose settings name the team (`linearTeamId`, before D36), only while no board links the team;
   5. the `*` mapping and `defaultProject`;
@@ -45,6 +46,10 @@ decrypted settings come from the marketplace service (`getInstalledItem` + `getA
   A team linked in several projects with nothing else deciding is skipped, never guessed. Inside the chosen project
   the task goes to the named board, else the board of its team, else the default board. A plugin that sends
   only one reference list gets `*` and `defaultProject` split off using the settings.
+- D234 (PLQ-989): a project with `linearProjectIds` takes no other issue, whichever rule above would send it there.
+  Tasks of a project that is not chosen get `tasks.source_hidden`; they are not deleted. The last applied choices are in
+  `plugin_kv` (`tasks.projectChoices`); a sync that finds a difference sets the hidden flags and pulls the whole
+  first-sync period again. `project.updated` starts such a sync.
 - When an issue moves to another Linear team, its task moves to that team's board in the same project (a
   `board_changed` activity); with no such board it stays. A task never moves to another project.
 - Repository (plugin `repoMapping`, "label => repository"): fills an empty `repoId` when the issue's labels

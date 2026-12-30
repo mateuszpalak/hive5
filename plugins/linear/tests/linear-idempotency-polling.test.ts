@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AppContext, PluginHost } from '@hive/plugin-sdk';
-import pluginModule from '../0.1.0/index.ts';
-import { issueDedupeKey } from '../0.1.0/polling.ts';
-import { linearSettingsSchema, type LinearSettings } from '../0.1.0/settings.ts';
-import { stableUuid } from '../0.1.0/tools.ts';
+import pluginModule from '../0.1.1/index.ts';
+import { issueDedupeKey } from '../0.1.1/polling.ts';
+import { linearSettingsSchema, type LinearSettings } from '../0.1.1/settings.ts';
+import { stableUuid } from '../0.1.1/tools.ts';
 import type { ReliableAppPlugin } from '@hive/plugin-sdk';
 
 const settings: LinearSettings = linearSettingsSchema.parse({ apiKey: 'lin_api_test', team: 'ENG' });

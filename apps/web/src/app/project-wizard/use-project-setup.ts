@@ -120,7 +120,7 @@ export function useProjectSetup() {
     changeRepo: (change: Partial<RepoDraft>) => setRepo((d) => ({ ...d, ...change })),
     forget,
     skipRepo: () => setRepo(EMPTY_REPO_DRAFT),
-    skipIntegrations: () => setDraft((d) => ({ ...d, linearProjectId: saved.linearProjectId, sentryProject: saved.sentryProject })),
+    skipIntegrations: () => setDraft((d) => ({ ...d, linearProjects: saved.linearProjects, sentryProject: saved.sentryProject })),
     saveGeneral,
     saveRepo,
     saveIntegrations,

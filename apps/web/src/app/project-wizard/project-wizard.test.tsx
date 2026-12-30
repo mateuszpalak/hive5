@@ -60,9 +60,11 @@ beforeEach(() => {
   h.get.mockImplementation(async (url: string) =>
     url === '/api/automations/integrations'
       ? { integrations: [{ slug: 'linear', available: true, configured: true, enabled: h.linearOn }] }
-      : url.endsWith('/repos')
-        ? { repos: h.repos }
-        : { projects: [] },
+      : url === '/api/tasks/linear/projects'
+        ? { projects: [{ id: 'lp-web', name: 'Website', closed: false }], problem: null, message: null }
+        : url.endsWith('/repos')
+          ? { repos: h.repos }
+          : { projects: [] },
   );
   h.post.mockImplementation(async (url: string, body: { source?: string }) => {
     if (url === '/api/projects') return { project: PROJECT };
@@ -105,7 +107,8 @@ describe('new project wizard (PLQ-950, D210)', () => {
     click('Add repository');
     await title('Where do tasks and errors come from?');
     expect(h.post).toHaveBeenLastCalledWith('/api/projects/p1/repos', { name: 'web', role: 'other', description: '', sourceKind: 'github', source: 'acme/web' }, expect.anything());
-    type('Linear: project (ID)', ' abc ');
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Website' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Issues without a project' }));
     type('Sentry: project (slug)', 'not a slug');
     click('Next');
     expect(await screen.findByText('Letters, digits, hyphens and underscores')).toBeTruthy();
@@ -113,7 +116,7 @@ describe('new project wizard (PLQ-950, D210)', () => {
     type('Sentry: project (slug)', 'backend');
     click('Next');
     await title('How much can agents decide on their own?');
-    expect(h.patch).toHaveBeenCalledWith('/api/projects/p1', { settings: { linearProjectId: 'abc', sentryProject: 'backend' } }, expect.anything());
+    expect(h.patch).toHaveBeenCalledWith('/api/projects/p1', { settings: { sentryProject: 'backend', linearProjectIds: ['lp-web', 'none'] } }, expect.anything());
     click('Next');
     await title('Shop is ready');
     expect(screen.getByText('acme/web')).toBeTruthy();

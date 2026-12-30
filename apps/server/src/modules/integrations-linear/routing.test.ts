@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { repoForRefs, routeIssue, splitRefs, teamMatches, type RoutingBoard, type RoutingFields, type RoutingProject } from './routing.ts';
+import { hiddenInProject, repoForRefs, routeIssue, splitRefs, teamMatches, type RoutingBoard, type RoutingFields, type RoutingProject } from './routing.ts';
 
 const TEAM = '9d2f0a54-2222-4c1c-9a7e-1234567890ab';
 
@@ -81,5 +81,30 @@ describe('linear routing (PLQ-456, D36)', () => {
     expect(repoForRefs(['api', 'web'], repos)).toBeNull();
     expect(repoForRefs(['nie-ma'], repos)).toBeNull();
     expect(repoForRefs(undefined, repos)).toBeNull();
+  });
+});
+
+describe('chosen Linear projects (PLQ-989, D234)', () => {
+  const web: RoutingProject = { id: 'p-web', slug: 'web', settings: { linearProjectIds: ['lp-a', 'none'] } };
+  const app: RoutingProject = { id: 'p-app', slug: 'app', settings: {} };
+
+  it('a project takes only what it chose, also as the only project, the default or a mapping', () => {
+    expect(routeIssue(fields({ linearProjectId: 'lp-a' }), {}, [web], [])).toMatchObject({ projectId: 'p-web', via: 'linear_project' });
+    expect(routeIssue(fields(), {}, [web], [])).toMatchObject({ projectId: 'p-web' });
+    expect(routeIssue(fields({ linearProjectId: 'lp-b' }), {}, [web], [])).toBeNull();
+    expect(routeIssue(fields({ linearProjectId: 'lp-b', mappedProjectRefs: ['web'], fallbackProjectRefs: ['web'] }), {}, [web], [board('b', 'p-web', 'ENG')])).toBeNull();
+  });
+
+  it('does not send the rest to another project only because it is the last one left', () => {
+    expect(routeIssue(fields({ linearProjectId: 'lp-b' }), {}, [web, app], [])).toBeNull();
+    expect(routeIssue(fields({ linearProjectId: 'lp-b', fallbackProjectRefs: ['app'] }), {}, [web, app], [])).toMatchObject({ projectId: 'p-app' });
+  });
+
+  it('hides a task of another Linear project, but not one that would then be nowhere', () => {
+    expect(hiddenInProject('p-web', 'lp-b', [web, app])).toBe(true);
+    expect(hiddenInProject('p-web', 'lp-a', [web, app])).toBe(false);
+    expect(hiddenInProject('p-web', undefined, [web, app])).toBe(false);
+    expect(hiddenInProject('p-app', 'lp-b', [web, app])).toBe(false);
+    expect(hiddenInProject('p-web', 'lp-b', [web, { ...app, settings: { linearProjectIds: ['lp-b'] } }])).toBe(false);
   });
 });

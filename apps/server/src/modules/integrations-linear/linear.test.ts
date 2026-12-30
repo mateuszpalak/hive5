@@ -77,6 +77,14 @@ const fakeFetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) 
     const hit = issues.get(id) ?? [...issues.values()].find((i) => i.identifier === id) ?? null;
     return json({ data: { issue: hit } });
   }
+  if (query.includes('HiveProjects')) {
+    if (linearDown) return json({ errors: [{ message: 'boom' }] });
+    const nodes = [
+      { id: 'lp-old', name: 'Archive', status: { type: 'completed' } },
+      { id: 'lp-1', name: 'Website', status: { type: 'started' } },
+    ];
+    return json({ data: { projects: { nodes, pageInfo: { hasNextPage: false, endCursor: null } } } });
+  }
   if (query.includes('HiveTeamStates')) return json({ data: { team: { states: { nodes: STATES } } } });
   if (query.includes('HiveIssueUpdate')) {
     const id = variables['id'] as string;
@@ -98,7 +106,8 @@ let webId: string;
 let apiId: string;
 let ownerEmail: string;
 let installed = true;
-const pluginVersion = '0.1.0';
+let linearDown = false;
+let pluginVersion = '0.1.1';
 let settings: Record<string, unknown> = {};
 
 const api = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: unknown) =>
@@ -434,5 +443,71 @@ describe('integrations-linear switched off in the org (D86, D97)', () => {
       await toggle(true);
     }
     expect((await api('GET', '/linear/status')).statusCode).toBe(200);
+  });
+});
+
+describe('chosen Linear projects (PLQ-989, D234)', () => {
+  const choose = async (projectId: string, linearProjectIds: string[]) => {
+    const res = await t.app.inject({ method: 'PATCH', url: `/api/projects/${projectId}`, headers: t.bearer(token), payload: { settings: { linearProjectIds } } });
+    expect(res.statusCode, res.body).toBe(200);
+  };
+  const titles = async (projectId: string) => (await tasksOf(projectId)).map((x) => x.title).filter((title) => title.startsWith('Pick'));
+
+  it('lists the projects of the team, the closed ones last, and explains why it cannot', async () => {
+    const list = async () => (await api('GET', '/linear/projects')).json() as { projects: { id: string; closed: boolean }[]; problem: string | null };
+    expect(await list()).toMatchObject({
+      problem: null,
+      projects: [
+        { id: 'lp-1', closed: false },
+        { id: 'lp-old', closed: true },
+      ],
+    });
+    linearDown = true;
+    expect(await list()).toMatchObject({ problem: 'failed', projects: [] });
+    linearDown = false;
+    pluginVersion = '0.1.0';
+    expect(await list()).toMatchObject({ problem: 'outdated' });
+    pluginVersion = '0.1.1';
+    installed = false;
+    expect(await list()).toMatchObject({ problem: 'not_connected' });
+    installed = true;
+  });
+
+  it('hides tasks of projects that are not chosen, brings the chosen ones and shows them again', async () => {
+    const project = (id: string) => ({ id, name: id });
+    const one = makeIssue(101, { title: 'Pick one', updatedAt: at(1), project: project('lp-a') });
+    const two = makeIssue(102, { title: 'Pick two', updatedAt: at(1), project: project('lp-b') });
+    const none = makeIssue(103, { title: 'Pick none', updatedAt: at(1) });
+    settings = { ...settings, projectMapping: '', defaultProject: 'api' };
+    await choose(apiId, ['lp-a']);
+    await vi.waitFor(async () => expect(await titles(apiId)).toEqual([]));
+    for (const i of [one, two, none]) issues.set(i.id, i);
+
+    await choose(apiId, ['lp-a', 'lp-b']);
+    await vi.waitFor(async () => expect((await titles(apiId)).sort()).toEqual(['Pick one', 'Pick two']));
+    const kept = (await tasksOf(apiId)).find((x) => x.title === 'Pick two')!;
+    expect(kept.context['linear']).toMatchObject({ projectId: 'lp-b', projectName: 'lp-b' });
+
+    await choose(apiId, ['lp-a', 'none']);
+    await vi.waitFor(async () => expect((await titles(apiId)).sort()).toEqual(['Pick none', 'Pick one']));
+    const direct = (await api('GET', `/${kept.id}`)).json() as { task: Task };
+    expect(direct.task).toMatchObject({ id: kept.id, hidden: true });
+
+    await choose(apiId, []);
+    await vi.waitFor(async () => expect((await titles(apiId)).sort()).toEqual(['Pick none', 'Pick one', 'Pick two']));
+    expect((await tasksOf(apiId)).find((x) => x.title === 'Pick two')!.id).toBe(kept.id);
+  });
+
+  it('hides a task when its issue moves to a project that is not chosen', async () => {
+    await choose(apiId, ['lp-a']);
+    await vi.waitFor(async () => expect(await titles(apiId)).toEqual(['Pick one']));
+    const one = [...issues.values()].find((i) => i.title === 'Pick one')!;
+    issues.set(one.id, { ...one, project: { id: 'lp-b', name: 'lp-b' }, updatedAt: at(400) });
+    await vi.waitFor(async () => {
+      await api('POST', '/linear/sync');
+      expect(await titles(apiId)).toEqual([]);
+    });
+    await choose(apiId, []);
+    await t.bus.idle();
   });
 });

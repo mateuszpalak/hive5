@@ -1,8 +1,8 @@
-import type { ApiErrorBody, Id, IntegrationEventPayload, JsonObject } from '@hive/contracts';
+import type { ApiErrorBody, Id, IntegrationEventPayload, JsonObject, TaskLinearProjects } from '@hive/contracts';
 import type { WebhookRequest } from '@hive/plugin-sdk';
 import { isModuleOn, type ModuleContext } from '../../sdk.ts';
 import { resolveLinear } from './plugin.ts';
-import { dueOrgs, syncOnce, syncStatus } from './sync.ts';
+import { choicesChanged, dueOrgs, listLinearProjects, syncOnce, syncStatus } from './sync.ts';
 import { MODULE_ID, type LinearDeps, type LinearSyncStatus, type Resolved, type SyncResult } from './types.ts';
 import { handleIntegrationEvent, handleWebhook, pushStatus, type TaskUpdatedEvent } from './webhook.ts';
 
@@ -11,6 +11,8 @@ export interface LinearBridge {
   resolve(orgId: Id): Promise<Resolved | null>;
   syncOrg(orgId: Id): Promise<SyncResult>;
   status(orgId: Id): Promise<LinearSyncStatus>;
+  projects(orgId: Id): Promise<TaskLinearProjects>;
+  projectChanged(orgId: Id): Promise<void>;
   handleWebhook(req: WebhookRequest): Promise<{ status: number; body: JsonObject | ApiErrorBody }>;
   handleIntegrationEvent(ev: IntegrationEventPayload): Promise<string | null>;
   pushStatus(event: TaskUpdatedEvent): Promise<void>;
@@ -38,6 +40,12 @@ export function createLinearBridge(ctx: ModuleContext): LinearBridge {
     return p;
   }
 
+  async function projectChanged(orgId: Id): Promise<void> {
+    if (!(await d.isOn(orgId)) || !(await choicesChanged(d, orgId))) return;
+    await running.get(orgId)?.catch(() => undefined);
+    await syncOrg(orgId);
+  }
+
   async function tick(): Promise<void> {
     for (const orgId of await dueOrgs(d)) {
       await syncOrg(orgId).catch((err: unknown) => ctx.log.warn({ err, orgId }, 'tasks/linear: scheduled sync failed'));
@@ -49,6 +57,8 @@ export function createLinearBridge(ctx: ModuleContext): LinearBridge {
     resolve: d.resolve,
     syncOrg,
     status: (orgId) => syncStatus(d, orgId),
+    projects: (orgId) => listLinearProjects(d, orgId),
+    projectChanged,
     handleWebhook: (req) => handleWebhook(d, req),
     handleIntegrationEvent: (ev) => handleIntegrationEvent(d, ev),
     pushStatus: (ev) => pushStatus(d, ev),
