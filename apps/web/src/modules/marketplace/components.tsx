@@ -12,7 +12,8 @@ export function ItemIcon({ kind, icon, slug, size = 'md', className }: { kind: C
   const Icon = itemIconGlyph(icon) ?? KIND_META[kind].icon;
   const src = isEmojiIcon(icon) || isItemIconKey(icon) ? null : icon;
   if (kind === 'agent') return <Avatar kind="agent" name="" src={src} slug={slug ?? null} size={({ xs: 'sm', sm: 'md', md: 'lg', lg: 'xl' } as const)[size]} {...(className ? { className } : {})} />;
-  const brand = isItemIconKey(icon) ? null : findItemBrand(kind, slug, src);
+  const pickedByPerson = isItemIconKey(icon) && kind !== 'app' && kind !== 'provider';
+  const brand = pickedByPerson ? null : findItemBrand(kind, slug, src);
   if (brand) return <BrandTile brand={brand} size={size} {...(className ? { className } : {})} />;
   const box = {
     xs: 'size-6 rounded-sm [&>svg]:size-3.5',

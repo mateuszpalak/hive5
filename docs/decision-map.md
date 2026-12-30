@@ -1575,3 +1575,11 @@ a decision, add or move the path here.
 
 - `apps/web/src/app/`: `status-bar/format.ts` (`worthShowing`), `status-bar/StatusBar.tsx`, `status-bar/LoadItem.tsx`, `shell/PageBar.tsx` (`FormBar`)
 - `apps/web/src/modules/`: `workflows/run/run-payer.ts` (`mine`), `agents/run/RunHeaderParts.tsx`, `workflows/RunPage.tsx`
+
+## D232: The primary button is felt again
+
+- `apps/web/src/styles.css` (`btn-primary`, `--honey-felt`)
+
+## D233: Home shows the apps that can be connected
+
+- `apps/web/src/app/`: `shell/HomeApps.tsx`, `use-integration-states.ts` (`useIntegrationApps`)

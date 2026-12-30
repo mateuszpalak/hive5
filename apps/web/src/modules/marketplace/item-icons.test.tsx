@@ -24,6 +24,12 @@ describe('Marketplace item icons (D113)', () => {
     expect(picked).toContain('lucide-database');
   });
 
+  it('an integration keeps its logo when its manifest names a stroke icon', () => {
+    const sentry = render(<ItemIcon kind="app" icon="bug" slug="sentry" />).container.innerHTML;
+    expect(sentry).toContain('aria-label="Sentry"');
+    expect(sentry).not.toContain('lucide-bug');
+  });
+
   it('a stored emoji falls back to the kind icon', () => {
     const emoji = render(<ItemIcon kind="guideline" icon="🧩" slug="notes" />).container;
     expect(emoji.textContent).toBe('');
