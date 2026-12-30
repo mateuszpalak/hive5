@@ -6,40 +6,35 @@ import { errorMessage } from '@hive/contracts';
 import { useWsStatus } from '@/lib/hooks';
 import { useContractState, type ContractState } from '@/lib/server-contract';
 import { platform } from '@/platform';
-import { cn, MENU_LABEL, MENU_ROW, MENU_SEPARATOR, MENU_SURFACE, toast, usePresence, type LimitLevel, type Presence } from '@/ui';
+import { cn, MENU_LABEL, MENU_ROW, MENU_SEPARATOR, MENU_SURFACE, toast, usePresence, type Presence } from '@/ui';
 import { useSession } from '../session';
 import { useAppVersion, useBrowserOnline, useCodeSync, useHostMetrics, useLocalDeviceId, useMachinesLoad, useServerHealth, useStatusDashboard } from './data';
-import { agentsSummary, announcements, barLimits, batteryTone, CONNECTION_LABEL, connectionState, contractSummary, type ConnectionState, type LoadTone, type Watched } from './format';
+import { agentsSummary, announcements, barLimits, batteryTone, CONNECTION_LABEL, connectionState, contractSummary, LIMIT_TONE, worthShowing, type ConnectionState, type Watched } from './format';
 import { availableItems, readStatusBar, resolveStatusBar, withItem, withVisible, type StatusBarItemId, type StatusBarSettings } from './settings';
 import { statusBarMessages } from './messages';
 import { BarItem, BarMeter, BarTitle, WARN_INK } from './BarItem';
+import { LimitsCard } from './LimitsCard';
 import { LoadItem } from './LoadItem';
 
-const LIMIT_TONE: Record<LimitLevel, LoadTone> = { plenty: 'ok', low: 'high', critical: 'critical', unknown: 'ok' };
 const DOT: Record<ConnectionState, string> = { online: 'bg-success', connecting: 'bg-status-blocked', offline: 'bg-danger' };
 
 export const SETTINGS_LINK = '/settings?tab=app';
 
 function LimitsItem({ limits, loading }: { limits: ReturnType<typeof barLimits>; loading: boolean }) {
   const { t } = statusBarMessages;
-  const tip = limits.length ? t('limits.tip', { lines: limits.map((l) => l.description).join('\n') }) : t('limits.tipUnknown');
+  const tip = limits.length ? <LimitsCard limits={limits} /> : t('limits.tipUnknown');
   const label = limits.length ? t('limits.label', { lines: limits.map((l) => l.description).join('. ') }) : t('limits.labelUnknown');
+  const measured = worthShowing(limits.flatMap((l) => (l.used === null ? [] : [{ ...l, percent: l.used, tone: LIMIT_TONE[l.level] }])));
   return (
     <BarItem item="limits" label={label} tip={tip} to="/settings?tab=ai-accounts">
-      {limits.length === 0 ? (
+      {measured.length === 0 ? (
         <span>{loading ? t('limits.loading') : t('limits.unknown')}</span>
       ) : (
         <>
           <BarTitle>{t('limits.short')}</BarTitle>
-          {limits.map((l) =>
-            l.used === null ? (
-              <span key={l.id} data-limit-level={l.level}>
-                {l.short} {t('limits.leftUnknown')}
-              </span>
-            ) : (
-              <BarMeter key={l.id} label={l.short} percent={l.used} tone={LIMIT_TONE[l.level]} level={l.level} />
-            ),
-          )}
+          {measured.map((l) => (
+            <BarMeter key={l.id} label={l.short} percent={l.percent} tone={l.tone} level={l.level} />
+          ))}
         </>
       )}
     </BarItem>
@@ -50,10 +45,11 @@ function AgentsItem({ summary, projectName }: { summary: ReturnType<typeof agent
   if (!summary) return null;
   const { working, blocked, decisions, autoDecided } = summary;
   const { t } = statusBarMessages;
-  const workingText = working ? t('agents.agentsWorking', { count: working }) : t('agents.noAgent');
+  const workingText = working ? t('agents.agentsWorking', { count: working }) : null;
   const agentsLabel = [workingText, blocked ? t('agents.waitingForPerson', { count: blocked }) : null].filter(Boolean).join(', ');
   const autoText = autoDecided > 0 ? t('auto.label', { count: autoDecided }) : null;
   if (decisions === 0) {
+    if (!workingText) return null;
     const summaryText = [agentsLabel, autoText].filter(Boolean).join('. ');
     return (
       <BarItem item="agents" label={t('agents.label', { summary: summaryText })} tip={t('agents.tip', { summary: summaryText })} to="/dashboard">
@@ -110,7 +106,6 @@ function ConnectionItem({
       <span aria-hidden className={cn('size-2 shrink-0 rounded-full', DOT[state])} />
       <span>{CONNECTION_LABEL[state]}</span>
       {syncing.length > 0 && <span className="text-status-working @max-3xl:hidden">{t('conn.indexingShort')}</span>}
-      {devices && devices.total > 0 && <span className="tabular-nums @max-2xl:hidden">{t('conn.devicesShort', { online: devices.online, total: devices.total })}</span>}
       {summary.short && (
         <span data-testid="contract-mismatch" className={WARN_INK}>
           {summary.short}
@@ -312,7 +307,7 @@ export function StatusBar() {
       className="@container hidden h-statusbar shrink-0 items-stretch border-t border-line bg-panel px-1.5 text-small text-muted select-none md:flex"
     >
       <div className="flex min-w-0 items-center h-full">{left}</div>
-      <div className="ml-auto flex min-w-0 items-center gap-2">{right}</div>
+      <div className="ml-auto flex shrink-0 items-center gap-2">{right}</div>
       <div role="status" aria-live="polite" className="sr-only">
         {said}
       </div>

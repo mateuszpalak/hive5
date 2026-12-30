@@ -77,7 +77,7 @@ export function RunOverview({ detail, catalog, items, waitingForYou, linkedNode 
   const attention = new Set(items.map((i) => i.node.id));
   return (
     <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
-      <div className="mx-auto w-full max-w-4xl space-y-7 px-4 pt-4 pb-6 sm:px-6">
+      <div className="w-full max-w-4xl space-y-7 px-4 pt-4 pb-6 sm:px-6">
         <RunNow detail={detail} catalog={catalog} items={items} focus={focus} onFocus={showAtTop} />
         <PullRequests source={{ runId: detail.run.id }} className="space-y-2.5" heading={HEADING} />
         <DeployChecks source={{ runId: detail.run.id }} className="space-y-2.5" heading={HEADING} />

@@ -103,6 +103,6 @@ export function PageBar({ title, heading = true, status, actions, back, classNam
   );
 }
 
-export function FormBar(props: FormHeaderProps) {
-  return <FormHeader {...props} />;
+export function FormBar({ more = [], ...props }: Omit<FormHeaderProps, 'menu'> & { more?: MenuItem[] | undefined }) {
+  return <FormHeader {...props} menu={<PageMenu label={shellMessages.t('topbar.more')} items={more} />} />;
 }

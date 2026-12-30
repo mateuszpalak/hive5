@@ -44,6 +44,7 @@ export function RunPayerFact({ run }: { run: Pick<AgentRunDetails, 'payer'> }) {
 
 export function RunPayer({ run }: { run: AgentRunDetails }) {
   const { user } = useSession();
+  if (run.payer?.userId === user.id) return null;
   if (run.payer) return <RunPayerFact run={run} />;
   if (!run.executorUserId) return null;
   return <FactChip label={t('fact.runBy')}>{run.executorUserId === user.id ? t('page.handedOffYou') : t('page.handedOffOther')}</FactChip>;

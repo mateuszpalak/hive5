@@ -64,7 +64,7 @@ export function workChip({ state, reason, waitsForMe }: Pick<AgentWorkItem, 'sta
   }
 }
 
-export function payerLabel({ payer }: Pick<AgentWorkItem, 'payer'>, viewerId: Id): string {
-  if (payer.userId === viewerId) return t('payer.you');
+export function payerLabel({ payer }: Pick<AgentWorkItem, 'payer'>, viewerId: Id): string | null {
+  if (payer.userId === viewerId) return null;
   return payer.name ? t('payer.other', { name: payer.name }) : t('payer.unknown');
 }

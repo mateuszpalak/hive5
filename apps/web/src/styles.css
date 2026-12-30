@@ -681,6 +681,9 @@ details[open] > :not(summary) {
   height: calc(var(--titlebar-height) - 0.5rem);
   flex-shrink: 0;
 }
+:root[data-platform='macos']:not([data-fullscreen]) .rail-divider .titlebar-inset {
+  height: calc(var(--spacing-topbar) - 0.25rem);
+}
 :root[data-platform='macos'][data-fullscreen] .titlebar-inset {
   display: none;
 }
