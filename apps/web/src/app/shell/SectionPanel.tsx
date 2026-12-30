@@ -10,6 +10,7 @@ import { activeView, HOME_PATH, sectionBlocks, useNoViews } from './nav';
 import { OrgProjectSwitcher } from './OrgSwitcher';
 import { useLimitsOnBar } from '../status-bar/limits-on-bar';
 import { usePanelGroups } from './panel-groups';
+import { HomeApps } from './HomeApps';
 import { LimitMeters } from './LimitMeters';
 import { SECTION_PANEL_ID } from './layout';
 
@@ -192,6 +193,7 @@ function PanelBody({ item, drawer }: { item: NavItem; drawer: boolean }) {
         {views.length > 0 && (item.foldableGroups ? <FoldableViews views={views} openByDefault={item.foldableGroups.openByDefault} /> : <PanelViews views={views} />)}
         {after.length > 0 && <SectionBlocks blocks={after} />}
       </nav>
+      {home && <HomeApps className="shrink-0 border-t border-line px-4 py-2" />}
       {home && (drawer || !limitsOnBar) && <LimitMeters className="shrink-0 border-t border-line px-4 py-2.5" />}
     </>
   );

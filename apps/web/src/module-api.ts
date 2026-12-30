@@ -182,7 +182,7 @@ export interface CatalogIconSlotProps {
   kind: 'app' | 'provider';
   slug: string;
   icon: string | null;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
 }
 
 export interface AgentReplySlotProps {
