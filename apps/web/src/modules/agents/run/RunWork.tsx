@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { isRunActive, runMessage, type AgentActivityRow, type AgentRunDetails, type RunStatus } from '@hive/contracts';
 import { ModuleSlot, useSession } from '@/shell';
-import { Avatar, Markdown, Spinner } from '@/ui';
+import { Avatar, Markdown } from '@/ui';
 import { ActivityView } from '../ActivityView';
 import { RunDecisions } from '../agent-decisions';
 import { ApprovalCard } from '../ApprovalCard';
@@ -13,6 +13,7 @@ import { RunToolRefusals } from '../tool-refusals';
 import type { TranscriptItem } from '../transcript';
 import type { AgentApproval } from '../types';
 import { approvalAnchor, ERROR_ANCHOR, errorFitsTheBar, PLANS_ANCHOR } from './NextStep';
+import { RunStatusLine } from './RunStatusLine';
 import { Item } from './transcript-items';
 
 const { t } = runMessages;
@@ -66,12 +67,7 @@ export function RunWork({ run, status, approvals, rows, loading, items, pending,
             <ApprovalCard approval={a} compact />
           </div>
         ))}
-      {active && !streaming && status !== 'blocked' && (
-        <p className="flex items-center gap-2 text-sm text-muted">
-          <Spinner className="size-4" />
-          {status === 'running' ? t('page.working') : t('page.queued')}
-        </p>
-      )}
+      <RunStatusLine run={run} status={status} rows={steps} streaming={streaming} />
       <RunToolRefusals runId={run.id} runActive={active} />
       <RunDecisions runId={run.id} />
       <RunCodeReview run={{ ...run, status }} />
