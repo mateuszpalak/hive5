@@ -1,4 +1,4 @@
-import { Bell, Bot, Cpu, Gauge, KeyRound, ListChecks, MessageCircle, Monitor, Radio, Store, Workflow, type LucideIcon } from 'lucide-react';
+import { Bell, Bot, Cpu, Gauge, KeyRound, ListChecks, MessageCircle, Monitor, Radio, SearchCheck, Sparkles, Store, WandSparkles, Workflow, type LucideIcon } from 'lucide-react';
 import type { ReleaseMessageKey } from './releases.messages';
 
 export interface ReleaseHighlight {
@@ -20,6 +20,20 @@ export interface Release {
 }
 
 export const RELEASES: readonly Release[] = [
+  {
+    version: '0.2.0',
+    date: '2026-12-31',
+    title: '0.2.0.title',
+    summary: '0.2.0.summary',
+    highlights: [
+      { id: 'review', icon: SearchCheck, title: '0.2.0.h.review.title', body: '0.2.0.h.review.body', link: '/review' },
+      { id: 'look', icon: Sparkles, title: '0.2.0.h.look.title', body: '0.2.0.h.look.body', link: '/dashboard' },
+      { id: 'wizards', icon: WandSparkles, title: '0.2.0.h.wizards.title', body: '0.2.0.h.wizards.body', link: '/settings' },
+      { id: 'linear', icon: ListChecks, title: '0.2.0.h.linear.title', body: '0.2.0.h.linear.body' },
+      { id: 'motion', icon: Workflow, title: '0.2.0.h.motion.title', body: '0.2.0.h.motion.body', link: '/workflows' },
+    ],
+    details: ['0.2.0.d.1', '0.2.0.d.2', '0.2.0.d.3', '0.2.0.d.4', '0.2.0.d.5', '0.2.0.d.6', '0.2.0.d.7'],
+  },
   {
     version: '0.1.2',
     date: '2026-12-22',
