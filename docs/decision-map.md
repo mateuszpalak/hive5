@@ -1596,3 +1596,7 @@ a decision, add or move the path here.
 - `apps/web/src/ui/`: `list-motion.ts` (`useListMotion`), `ghost.ts`
 - `apps/web/src/modules/tasks/`: `card-motion.ts`, `LiftedCard.tsx`, `lane-collision.ts`
 - `apps/web/src/modules/workflows/`: `EdgeMotion.tsx`, `graph-entrance.ts`, `workflows.css`, `editor/use-leaving-steps.ts`
+
+## D237: The steps of an agent open, its status line moves, and decided rows fold away
+
+- `apps/web/src/modules/agents/`: `ToolData.tsx`, `tool-data.ts` (`toolsByRow`, `readableInput`), `ActivityView.tsx` (`Row`)

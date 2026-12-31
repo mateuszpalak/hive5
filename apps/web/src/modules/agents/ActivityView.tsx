@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -25,6 +25,9 @@ import { Badge, cn, Collapse, Spinner } from '@/ui';
 import { foldActivity, type ActivityItem } from './activity';
 import { activityObject, activityOutcome, activityVerbText } from './format';
 import { agentsMessages } from './messages';
+import { runMessages } from './run.messages';
+import type { ToolItem } from './tool-data';
+import { ToolData } from './ToolData';
 
 const { t } = agentsMessages;
 
@@ -69,7 +72,11 @@ function ApprovalObject({ text }: { text: string }) {
   );
 }
 
-function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: boolean }) {
+const OPENABLE =
+  'w-full rounded-sm text-left transition-colors duration-(--motion-exit) hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none pointer-coarse:min-h-touch';
+const rowClass = (nested: boolean) => cn('flex min-w-0 items-start gap-3 text-sm', nested ? 'px-2 py-1.5' : 'min-h-9 px-1 py-2');
+
+function RowContent({ row, nested }: { row: AgentActivityRow; nested: boolean }) {
   const Icon = row.object === 'task list' ? ListChecks : (ICONS[row.verb] ?? Wrench);
   const error = row.status === 'error';
   const object = activityObject(row);
@@ -88,7 +95,7 @@ function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: bool
   const approvalStep = row.verb === 'asked' && Boolean(row.detail?.forRowId);
   const prose = row.verb === 'thought' || row.verb === 'replied' || row.verb === 'guarded' || (row.verb === 'asked' && !approvalStep);
   return (
-    <div className={cn('flex min-w-0 items-start gap-3 text-sm', nested ? 'px-2 py-1.5' : 'min-h-9 px-1 py-2')} data-status={row.status}>
+    <>
       {!nested && <RowTime at={row.startedAt} />}
       <span className="mt-0.5 shrink-0" aria-hidden>
         {row.status === 'running' ? <Spinner className="size-3.5" /> : <Icon className={cn('size-3.5', error ? 'text-danger' : row.status === 'blocked' ? 'text-on-waiting' : 'text-subtle')} />}
@@ -109,11 +116,38 @@ function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: bool
         )}
       </span>
       {outcome && row.object && <span className="max-w-[40%] shrink-0 text-right">{outcomeText}</span>}
+    </>
+  );
+}
+
+function Row({ row, tool, nested = false }: { row: AgentActivityRow; tool: ToolItem | undefined; nested?: boolean }) {
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const panelId = useId();
+  if (!tool) {
+    return (
+      <div className={rowClass(nested)} data-status={row.status}>
+        <RowContent row={row} nested={nested} />
+      </div>
+    );
+  }
+  const open = chosen ?? row.status === 'error';
+  return (
+    <div data-status={row.status}>
+      <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setChosen(!open)} className={cn(rowClass(nested), OPENABLE)}>
+        <RowContent row={row} nested={nested} />
+        <ChevronRight className={cn('mt-0.5 size-4 shrink-0 text-subtle transition-transform motion-reduce:transition-none', open && 'rotate-90')} aria-hidden />
+        <span className="sr-only">{open ? runMessages.t('work.hideIo') : runMessages.t('work.showIo')}</span>
+      </button>
+      <Collapse open={open} id={panelId}>
+        <div className={cn('pr-1 pb-3', nested ? 'pl-8' : 'pl-7 sm:pl-[6.625rem]')}>
+          <ToolData tool={tool} />
+        </div>
+      </Collapse>
     </div>
   );
 }
 
-function Group({ item }: { item: Extract<ActivityItem, { kind: 'group' }> }) {
+function Group({ item, tools }: { item: Extract<ActivityItem, { kind: 'group' }>; tools: ReadonlyMap<string, ToolItem> }) {
   const [open, setOpen] = useState(false);
   const Icon = item.collapsedKind === 'search' ? Search : BookOpen;
   return (
@@ -145,7 +179,7 @@ function Group({ item }: { item: Extract<ActivityItem, { kind: 'group' }> }) {
       <Collapse open={open}>
         <div className="mb-1.5 ml-6 border-l border-line pl-2 sm:ml-[5.75rem]">
           {item.rows.map((r) => (
-            <RowLine key={r.id} row={r} nested />
+            <Row key={r.id} row={r} tool={tools.get(r.id)} nested />
           ))}
         </div>
       </Collapse>
@@ -153,7 +187,9 @@ function Group({ item }: { item: Extract<ActivityItem, { kind: 'group' }> }) {
   );
 }
 
-export function ActivityView({ rows, loading = false }: { rows: readonly AgentActivityRow[]; loading?: boolean }) {
+const NO_TOOLS: ReadonlyMap<string, ToolItem> = new Map();
+
+export function ActivityView({ rows, tools = NO_TOOLS, loading = false }: { rows: readonly AgentActivityRow[]; tools?: ReadonlyMap<string, ToolItem>; loading?: boolean }) {
   const items = useMemo(() => foldActivity(rows), [rows]);
   const errors = rows.filter((r) => r.status === 'error');
   if (loading && !rows.length) return <Spinner className="size-5" />;
@@ -168,7 +204,7 @@ export function ActivityView({ rows, loading = false }: { rows: readonly AgentAc
       )}
       <ul role="list" className="divide-y divide-line border-y border-line">
         {items.map((item) => (
-          <li key={item.key}>{item.kind === 'group' ? <Group item={item} /> : <RowLine row={item.row} />}</li>
+          <li key={item.key}>{item.kind === 'group' ? <Group item={item} tools={tools} /> : <Row row={item.row} tool={tools.get(item.row.id)} />}</li>
         ))}
       </ul>
     </div>
