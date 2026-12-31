@@ -16,7 +16,7 @@ export function OrgProjectSwitcher() {
   const projectName = project?.name ?? shellMessages.t('sidebar.allProjects');
   return (
     <div className="flex h-8 min-w-0 items-center gap-1">
-      <span data-testid="app-brand" data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-2 px-2">
+      <span data-testid="app-brand" data-tauri-drag-region className="titlebar-brand flex shrink-0 items-center gap-2 px-2">
         <img src="/favicon.svg" alt="" draggable={false} className="size-5 shrink-0 rounded-[5px]" />
         <span className="truncate font-semibold text-ink">Hive5</span>
       </span>
@@ -31,7 +31,7 @@ export function OrgProjectSwitcher() {
           ...(project && hasRole('admin') ? [{ label: shellMessages.t('sidebar.archiveProject', { name: project.name }), icon: <Archive />, onSelect: () => setArchiving(project) }] : []),
         ]}
         trigger={(p) => (
-          <button {...p} type="button" aria-label={shellMessages.t('sidebar.project', { name: projectName })} className={cn(TRIGGER, 'h-7 max-w-[55%] shrink-0 gap-1 px-1.5 text-xs text-muted')}>
+          <button {...p} type="button" aria-label={shellMessages.t('sidebar.project', { name: projectName })} className={cn(TRIGGER, 'ml-auto h-7 gap-1 px-1.5 text-xs text-muted')}>
             <span className="min-w-0 truncate">{projectName}</span>
             <ChevronDown className="size-3 shrink-0" aria-hidden />
           </button>

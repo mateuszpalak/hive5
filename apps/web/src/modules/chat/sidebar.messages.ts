@@ -11,7 +11,6 @@ export const chatSidebarMessages = defineMessages(
     createChannel: 'Create channel',
     browseChannels: 'Browse channels',
     reminders: 'Reminders',
-    remindersDue: 'Reminders due',
     unreadForMe: { one: '{count} unread mention or direct message', other: '{count} unread mentions and direct messages' },
     people: 'People',
     addChannel: 'Add channel',
@@ -54,7 +53,6 @@ export const chatSidebarMessages = defineMessages(
     createChannel: 'Utwórz kanał',
     browseChannels: 'Przeglądaj kanały',
     reminders: 'Przypomnienia',
-    remindersDue: 'Przypomnienia na teraz',
     unreadForMe: {
       one: '{count} nieprzeczytana wzmianka lub wiadomość bezpośrednia',
       few: '{count} nieprzeczytane wzmianki i wiadomości bezpośrednie',

@@ -6,7 +6,7 @@ import { matchesShortcut, SHELL_SHORTCUTS } from '@/lib/shortcuts';
 import { draftOf, projectPatch } from './project-draft';
 import { sidebarSections } from './modules';
 import { resetPanelCollapsedCache, togglePanelCollapsed } from './shell/layout';
-import { activeNavItem, activeView, allNavItems, footerNavItems, HELP_NAV_ITEM, mainNavItems, moreEntries, sectionBlocks, splitBottomNav, withSectionRoutes } from './shell/nav';
+import { menuGroups, activeNavItem, activeView, allNavItems, footerNavItems, HELP_NAV_ITEM, mainNavItems, moreEntries, sectionBlocks, splitBottomNav, withSectionRoutes } from './shell/nav';
 
 const item = (to: string): NavItem => ({ to, label: to, icon: MessageSquare, order: 0 });
 
@@ -90,20 +90,29 @@ describe('section sub-items', () => {
     expect(sectionBlocks(null, blocks)).toEqual([]);
   });
 
-  it('entity lists sit in the section panel of Home, Chat, Tasks, Agents, Automations, Workflows and Knowledge; other sections list their views (D80, D113)', () => {
-    expect(sectionBlocks('/dashboard').map((b) => b.id)).toEqual(['chat.home.reminders']);
-    expect(sectionBlocks('/chat').map((b) => b.id)).toEqual(['chat.pinned', 'chat.unread', 'chat.channels', 'chat.dms']);
-    expect(sectionBlocks('/tasks').map((b) => b.id)).toEqual(['tasks.boards']);
-    expect(sectionBlocks('/review').map((b) => b.id)).toEqual(['agents.review-queue']);
-    expect(sectionBlocks('/agents').map((b) => b.id)).toEqual(['agents.sessions']);
-    expect(sectionBlocks('/automations').map((b) => b.id)).toEqual(['automations.templates']);
-    expect(sectionBlocks('/workflows').map((b) => b.id)).toEqual(['workflows.panel']);
-    expect(sectionBlocks('/knowledge').map((b) => b.id)).toEqual(['knowledge.tree']);
-    for (const item of allNavItems.filter((i) => !['/dashboard', '/chat', '/tasks', '/review', '/agents', '/automations', '/workflows', '/knowledge'].includes(i.to))) {
-      expect(sectionBlocks(item.to), item.to).toEqual([]);
-      expect(item.useViews, item.to).toBeTypeOf('function');
-    }
-    expect(sectionBlocks('*')).toEqual([]);
+  it('the menu holds the agents, channels and messages; an open section adds only its own list (D236)', () => {
+    const shown = (nav: string) => sectionBlocks(nav).map((b) => [b.id, b.show]);
+    expect(shown('/agents')).toEqual([
+      ['chat.pinned', 'always'],
+      ['agents.sessions', undefined],
+    ]);
+    expect(shown('/chat')).toEqual([
+      ['chat.unread', 'always'],
+      ['chat.channels', 'always'],
+      ['chat.dms', 'always'],
+    ]);
+    expect(shown('/review')).toEqual([['agents.review-queue', 'detail']]);
+    expect(shown('/automations')).toEqual([['automations.list', 'detail']]);
+    expect(shown('/workflows')).toEqual([['workflows.recent-runs', 'detail']]);
+    for (const nav of ['/dashboard', '/tasks', '/knowledge', '/files', '/marketplace', '/settings', '*']) expect(sectionBlocks(nav), nav).toEqual([]);
+  });
+
+  it('splits the sections into rows, More and the headed groups, Agents before Chat (D236)', () => {
+    const { rows, more, sections } = menuGroups(mainNavItems(allNavItems));
+    const paths = (items: { to: string }[]) => items.map((i) => i.to);
+    expect(paths(rows)).toEqual(['/dashboard', '/tasks', '/review', '/workflows']);
+    expect(paths(more)).toEqual(['/automations', '/knowledge', '/files']);
+    expect(paths(sections)).toEqual(['/agents', '/chat']);
   });
 
   it('marks the view whose path and search match best', () => {
@@ -155,7 +164,7 @@ describe('section sub-items', () => {
     expect(at('/people/u1')).toBe('/chat');
     expect(at('/home')).toBeNull();
     for (const path of ['/herdr/d1/herdr%3Adefault%3Aw1-p2', '/orca/d1/orca%3Alocal%3Ah1', '/rex/d1/rex%3Alocal%3Ab1', '/agents/runs/r1']) expect(at(path), path).toBe('/agents');
-    expect(sectionBlocks(at('/herdr/d1/s1')).map((b) => b.id)).toEqual(['agents.sessions']);
+    expect(sectionBlocks(at('/herdr/d1/s1')).map((b) => b.id)).toEqual(['chat.pinned', 'agents.sessions']);
     expect(withSectionRoutes([item('/dashboard'), item('/chat')], [{ path: '/team', nav: '/dashboard' }]).map((i) => i.match ?? [])).toEqual([['/team'], []]);
   });
 
@@ -165,7 +174,7 @@ describe('section sub-items', () => {
   });
 });
 
-describe('collapsed section panel', () => {
+describe('collapsed menu', () => {
   beforeEach(() => {
     localStorage.clear();
     resetPanelCollapsedCache();
@@ -173,11 +182,11 @@ describe('collapsed section panel', () => {
 
   it('is remembered per user on this device', () => {
     togglePanelCollapsed('u1');
-    expect(localStorage.getItem('hive.sidebar.collapsed.u1')).toBe('1');
-    expect(localStorage.getItem('hive.sidebar.collapsed.u2')).toBeNull();
+    expect(localStorage.getItem('hive.menu.collapsed.u1')).toBe('1');
+    expect(localStorage.getItem('hive.menu.collapsed.u2')).toBeNull();
     resetPanelCollapsedCache();
     togglePanelCollapsed('u1');
-    expect(localStorage.getItem('hive.sidebar.collapsed.u1')).toBeNull();
+    expect(localStorage.getItem('hive.menu.collapsed.u1')).toBeNull();
   });
 
   it('⌘\\ / Ctrl+\\ is the toggle shortcut, not ⌘B (bold in text fields)', () => {

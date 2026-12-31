@@ -9,6 +9,7 @@ import { BoardsDialog, BoardSwitcher } from './boards';
 import { ColumnsDialog, CreateTaskDialog } from './dialogs';
 import { collectLabels, collectLinearProjects, EMPTY_FILTERS, matchesFilters, pickView, taskKeyPrefix, type TaskFilters } from './logic';
 import { AllTasks } from './AllTasks';
+import { TaskViewTabs } from './TaskViewTabs';
 import { TaskDrawerHost } from './TaskDrawerHost';
 import { BoardHeader, FilterBar } from './TasksToolbar';
 import type { BoardView } from './types';
@@ -122,7 +123,8 @@ function ProjectTasks() {
             onColumns={() => setColumnsOpen(true)}
             onBoards={() => setBoardsOpen(true)}
           />
-          {boards && <BoardSwitcher boards={boards} value={allBoards ? 'all' : (shownBoard?.id ?? view)} onChange={(v) => setView(v)} className="mx-4 mt-2 md:hidden" />}
+          <TaskViewTabs search={search} />
+          {boards && <BoardSwitcher boards={boards} value={allBoards ? 'all' : (shownBoard?.id ?? view)} onChange={(v) => setView(v)} className="mx-4 mt-2 sm:mx-6" />}
           <FilterBar filters={filters} onChange={setFilters} source={source} onSource={setSource} labels={labels} linearProjects={linearProjects} shown={visible.length} total={allTasks.length} />
           <div className="min-h-0 flex-1">
             {board.isLoading ? (

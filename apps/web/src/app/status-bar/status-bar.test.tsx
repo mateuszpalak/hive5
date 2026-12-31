@@ -273,6 +273,21 @@ describe('<StatusBar>', () => {
     expect(h.push).toHaveBeenCalledWith('/settings?tab=ai-accounts');
   });
 
+  it('in the menu: the limits and the load as rows, no agents, and the connection only while something is wrong (D236)', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    onTestFinished(() => clock.mockRestore());
+    const { serverContract } = await import('@/lib/server-contract');
+    onTestFinished(() => serverContract.reset());
+    renderWith(<StatusBar variant="menu" />);
+    const menu = screen.getByRole('group', { name: 'Pasek stanu' });
+    const limitsLink = await within(menu).findByRole('link', { name: /^Limity Claude\./ });
+    expect(limitsLink.querySelector('[data-limit-level="critical"]')?.textContent).toBe('Claude, Tydzień85%');
+    expect(menu.querySelector('[data-status-item="decisions"]')).toBeNull();
+    expect(await within(menu).findByTestId('contract-mismatch')).toBeTruthy();
+    act(() => serverContract.announce({ contractRevision: API_CONTRACT_REVISION, capabilities: [...SERVER_CAPABILITIES] }));
+    expect(menu.querySelector('[data-status-item="connection"]')).toBeNull();
+  });
+
   it('claims nothing waits for me when only an agent waits for somebody else (PLQ-905)', async () => {
     h.dashboard = { ...dashboard(), decisions: [{ kind: 'dm', key: 'b' }] };
     renderWith(<StatusBar />);

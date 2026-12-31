@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from '@tanstack/react-router';
 import { Check } from 'lucide-react';
@@ -12,7 +12,7 @@ import { useAppVersion, useBrowserOnline, useCodeSync, useHostMetrics, useLocalD
 import { agentsSummary, announcements, barLimits, batteryTone, CONNECTION_LABEL, connectionState, contractSummary, LIMIT_TONE, worthShowing, type ConnectionState, type Watched } from './format';
 import { availableItems, readStatusBar, resolveStatusBar, withItem, withVisible, type StatusBarItemId, type StatusBarSettings } from './settings';
 import { statusBarMessages } from './messages';
-import { BarItem, BarMeter, BarTitle, WARN_INK } from './BarItem';
+import { BarItem, BarLayout, BarMeter, BarTitle, WARN_INK, type BarVariant } from './BarItem';
 import { LimitsCard } from './LimitsCard';
 import { LoadItem } from './LoadItem';
 
@@ -22,6 +22,7 @@ export const SETTINGS_LINK = '/settings?tab=app';
 
 function LimitsItem({ limits, loading }: { limits: ReturnType<typeof barLimits>; loading: boolean }) {
   const { t } = statusBarMessages;
+  const inMenu = useContext(BarLayout) === 'menu';
   const tip = limits.length ? <LimitsCard limits={limits} /> : t('limits.tipUnknown');
   const label = limits.length ? t('limits.label', { lines: limits.map((l) => l.description).join('. ') }) : t('limits.labelUnknown');
   const measured = worthShowing(limits.flatMap((l) => (l.used === null ? [] : [{ ...l, percent: l.used, tone: LIMIT_TONE[l.level] }])));
@@ -33,7 +34,7 @@ function LimitsItem({ limits, loading }: { limits: ReturnType<typeof barLimits>;
         <>
           <BarTitle>{t('limits.short')}</BarTitle>
           {measured.map((l) => (
-            <BarMeter key={l.id} label={l.short} percent={l.percent} tone={l.tone} level={l.level} />
+            <BarMeter key={l.id} label={inMenu ? t('limits.inMenu', { name: l.short }) : l.short} percent={l.percent} tone={l.tone} level={l.level} />
           ))}
         </>
       )}
@@ -218,7 +219,8 @@ function BarMenu({
   );
 }
 
-export function StatusBar() {
+export function StatusBar({ variant = 'bar' }: { variant?: BarVariant }) {
+  const inMenu = variant === 'menu';
   const { settings, updateSettings, project } = useSession();
   const prefs = readStatusBar(settings);
   const { visible, items } = resolveStatusBar(prefs);
@@ -282,10 +284,11 @@ export function StatusBar() {
     (show('host') || show('machines')) && (
       <LoadItem key="load" showHost={show('host')} host={host.data} hostFailed={host.isError} machines={machines.data} machinesFailed={machines.isError} localDeviceId={localDevice.data ?? null} />
     ),
-    show('agents') && summary && <AgentsItem key="agents" summary={summary} projectName={project?.name ?? null} />,
+    !inMenu && show('agents') && summary && <AgentsItem key="agents" summary={summary} projectName={project?.name ?? null} />,
   ].filter(Boolean);
+  const connectionProblem = conn === 'offline' || (contract !== null && contractSummary(contract).short !== null);
   const right = [
-    show('connection') && (
+    show('connection') && (!inMenu || connectionProblem) && (
       <ConnectionItem
         key="connection"
         state={conn}
@@ -299,6 +302,24 @@ export function StatusBar() {
     ),
   ].filter(Boolean);
 
+  const extras = (
+    <>
+      <div role="status" aria-live="polite" className="sr-only">
+        {said}
+      </div>
+      {menuPresence.mounted && menuAt && <BarMenu at={menuAt} prefs={prefs} onChange={save} onClose={closeMenu} presence={menuPresence} />}
+    </>
+  );
+  if (inMenu)
+    return (
+      <BarLayout value="menu">
+        <div role="group" aria-label={statusBarMessages.t('menu.label')} data-status-bar="menu" onContextMenu={onContextMenu} className="flex flex-col text-small text-muted select-none">
+          {left}
+          {right}
+          {extras}
+        </div>
+      </BarLayout>
+    );
   return (
     <footer
       aria-label={statusBarMessages.t('menu.label')}
@@ -308,10 +329,7 @@ export function StatusBar() {
     >
       <div className="flex min-w-0 items-center h-full">{left}</div>
       <div className="ml-auto flex shrink-0 items-center gap-2">{right}</div>
-      <div role="status" aria-live="polite" className="sr-only">
-        {said}
-      </div>
-      {menuPresence.mounted && menuAt && <BarMenu at={menuAt} prefs={prefs} onChange={save} onClose={closeMenu} presence={menuPresence} />}
+      {extras}
     </footer>
   );
 }

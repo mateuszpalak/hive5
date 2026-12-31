@@ -16,7 +16,6 @@ export function AgentsTabs({ value, width }: { value: AgentsTab; width?: PageWid
   return (
     <NavTabs<AgentsTab>
       label={t('nav')}
-      className="md:hidden"
       {...(width ? { width } : {})}
       value={value}
       items={[

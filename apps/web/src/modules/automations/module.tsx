@@ -36,10 +36,10 @@ export default defineWebModule({
       order: 40,
       useViews: useAutomationsViews,
       panelAction: NewAutomationAction,
-      pageHasPanelAction: true,
+      menuPlacement: 'more',
     },
   ],
-  sidebarSections: [{ id: 'automations.templates', nav: '/automations', order: 10, component: AutomationsPanelBlock }],
+  sidebarSections: [{ id: 'automations.list', nav: '/automations', order: 10, component: AutomationsPanelBlock, show: 'detail' }],
   settingsSections: [
     {
       id: 'automations-integrations',

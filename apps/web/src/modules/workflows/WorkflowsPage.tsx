@@ -220,7 +220,6 @@ export function WorkflowsPage() {
       <PageHeader title={tr('nav')} description={tr('processesWithAgentsAndApproval')} actions={<div className="flex items-center gap-2">{actions}</div>} />
       <NavTabs<Tab>
         label={tr('nav')}
-        className="md:hidden"
         value={tab}
         items={[
           { id: 'workflows', label: tr('definitions'), icon: <Workflow />, to: '/workflows' },

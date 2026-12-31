@@ -3474,6 +3474,8 @@ follows in code and product), **links**.
 <a id="d113"></a>
 ## D113 (2026-12-14) Design v2: the Hive5 design system, Inter and JetBrains Mono, cool neutrals, the geometric agent bee and a rail plus section panel shell
 
+Superseded in part by D236 (the rail and the section panel, the font on Apple devices).
+
 - **Context:** PLQ-694. The owner made a design system for Hive5 v2 (tokens, components, example
   screens: a quiet, dense working tool with near-black or white planes, hairlines, Inter and JetBrains
   Mono, honey and bees as the only warmth) and chose, on 2026-12-14, how it replaces the earlier
@@ -5284,6 +5286,8 @@ PRs: `fix/plq-958-keep-automation-edits` (PLQ-958).
 <a id="d216"></a>
 ## D216 (2026-12-29) The "…" menu of a screen is in the top bar, left of the search
 
+Superseded in part by D236 (the search is in the menu; the "…" stays in the top bar).
+
 Context: PLQ-960. The "…" menus were at a different place on every screen, and the agent page and the workflow editor had many buttons beside them.
 
 Decision of the owner (2026-12-29), on a computer:
@@ -5380,6 +5384,8 @@ PRs: `fix/plq-969-swarm-mark` (PLQ-969).
 
 <a id="d223"></a>
 ## D223 (2026-12-29) The rail shows names, and the status bar is calmer
+
+Superseded by D236 (one menu; the status bar shows only while the menu is collapsed).
 
 Context: PLQ-972, the first part of the calmer look (PLQ-970). The owner asked for a friendlier, more intuitive and modern interface and accepted a mockup of the screens. The rail had icons without names, and the status bar was small technical text.
 
@@ -5647,3 +5653,30 @@ Fixed on the way: a dropped card flew back to its old column before it showed in
 Consequences: web only, no new dependency (`motion`, D173). Rules in `docs/DESIGN.md`, "Motion".
 
 PRs: `feat/more-motion` (PLQ-991).
+
+<a id="d236"></a>
+## D236 (2026-12-31) One menu instead of the rail and the section panel
+
+Context: PLQ-992. The app had two columns of navigation, a line around almost everything and the same views both in the panel and on the page. The owner compared two mockups.
+
+Decision of the owner (2026-12-31); supersedes D223, and D113 and D216 in part:
+
+- **One menu** in place of the rail with the section panel beside it.
+- **The system font on Apple devices** (San Francisco), Inter everywhere else.
+- **A slightly translucent menu, only in the Mac app.**
+- **Settings are also in the application menu of the Mac app and open with ⌘,** (Ctrl+, elsewhere).
+- **The limits stay at the bottom of the menu**, and when one is running out a warning also shows at the top.
+- The bees and the felt honey button (D232), amber only for what waits for a person, and the motion of D235 stay.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- Automations, Knowledge and Files are under "More". Marketplace, Help, Settings and the bell are icons at the bottom.
+- The views of a section are tabs on its page at every width; the boards are in the switcher of the board, the documents on the page of Knowledge, and the steps beside the diagram.
+- "Running out" means more than 80 % used, the same level that colours the meter.
+- With the menu collapsed the search and the bell are in the top bar and the status bar is at the bottom, so the limits are always visible.
+- What waits for a person is a count on Home in the menu; agents at work and automatic decisions are not in the menu, only on Home and in the status bar.
+- A menu collapsed before this change starts open once, because it now hides all of the navigation.
+
+Consequences: web, and one item in the menu of the desktop app. The translucent menu and the item need a new version of the Mac app. Lists, the board and the chat get their calmer look later (PLQ-993, PLQ-994).
+
+PRs: `feat/plq-992-one-menu` (PLQ-992).

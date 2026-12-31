@@ -19,7 +19,7 @@ export function KnowledgeTabPage({ section, title, description, aside, children 
   const items: NavTabItem<KnowledgeSection>[] = SECTIONS.map((s) => ({ id: s.id, label: s.label, icon: s.icon, to: s.to }));
   return (
     <div className="flex h-full flex-col">
-      <NavTabs<KnowledgeSection> label={t('knowledge')} value={section} items={items} className="shrink-0 pt-3 md:hidden" />
+      <NavTabs<KnowledgeSection> label={t('knowledge')} value={section} items={items} className="shrink-0 pt-3" />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="px-4 py-5 sm:px-10 sm:py-7 xl:px-12">
           <div data-knowledge-column className={cn('mx-auto flex w-full flex-col gap-[18px]', COLUMN[section])}>

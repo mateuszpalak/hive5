@@ -43,15 +43,15 @@ describe('usePanelCollapsed', () => {
     expect(result.current[0]).toBe(false);
     act(() => result.current[1]());
     expect(result.current[0]).toBe(true);
-    expect(localStorage.getItem('hive.sidebar.collapsed.u1')).toBe('1');
+    expect(localStorage.getItem('hive.menu.collapsed.u1')).toBe('1');
   });
 });
 
 describe('TopBar layout', () => {
-  it('keeps page actions left of a fixed right-most search cluster and has no New button', () => {
+  it('with the menu collapsed keeps page actions left of a fixed right-most search cluster and has no New button', () => {
     const { container } = render(
       <QueryClientProvider client={new QueryClient()}>
-        <TopBar item={null} collapsed={false} onTogglePanel={() => {}} />
+        <TopBar item={null} collapsed onTogglePanel={() => {}} />
       </QueryClientProvider>,
     );
     render(
@@ -71,8 +71,13 @@ describe('TopBar layout', () => {
     expect(screen.queryByRole('button', { name: 'New' })).toBeNull();
   });
 
-  it('puts the open preview button directly left of the search and the bell right of it (D199)', () => {
+  it('leaves the search and the bell to the open menu (D236)', () => {
     const { container } = render(<TopBar item={null} collapsed={false} onTogglePanel={() => {}} />);
+    expect(buttonNames(container.querySelector('[data-top-bar-cluster="fixed"]'))).toEqual(['Preview']);
+  });
+
+  it('with the menu collapsed puts the open preview button directly left of the search and the bell right of it (D199)', () => {
+    const { container } = render(<TopBar item={null} collapsed onTogglePanel={() => {}} />);
     expect(buttonNames(container.querySelector('[data-top-bar-cluster="fixed"]'))).toEqual(['Preview', shellMessages.t('sidebar.search'), 'Bell']);
     expect(runners.slots?.['shell.topbar.before-search']?.map((e) => e.id)).toEqual(['runners.open-previews']);
     expect(runners.slots?.['shell.topbar.end']).toBeUndefined();

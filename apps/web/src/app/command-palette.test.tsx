@@ -133,6 +133,14 @@ const press = (key: string, mods: Partial<KeyboardEventInit> = {}, target: Event
     target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...mods }));
   });
 
+describe('Settings shortcut (D236)', () => {
+  it('Ctrl+, opens Settings', () => {
+    renderShell();
+    press(',', { ctrlKey: true, code: 'Comma' });
+    expect(nav.push).toHaveBeenCalledWith('/settings');
+  });
+});
+
 describe('⌘K palette', () => {
   it('opens with Ctrl+K, finds a channel without Polish diacritics and opens it', async () => {
     renderShell();

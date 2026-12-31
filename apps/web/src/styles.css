@@ -5,7 +5,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: -apple-system, 'Inter Variable', Inter, system-ui, 'Segoe UI', sans-serif;
   --font-display: var(--font-sans);
   --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 
@@ -84,8 +84,7 @@
   --spacing-control-xl: var(--control-xl);
   --spacing-control-field: var(--control-field);
   --spacing-touch: var(--control-touch);
-  --spacing-rail: 5.75rem;
-  --spacing-section-panel: 16.5rem;
+  --spacing-sidebar: 15.25rem;
   --spacing-topbar: 3rem;
   --spacing-statusbar: 2rem;
 
@@ -707,40 +706,29 @@ details[open] > :not(summary) {
   height: calc(var(--titlebar-height) - 0.5rem);
   flex-shrink: 0;
 }
-:root[data-platform='macos']:not([data-fullscreen]) .rail-divider .titlebar-inset {
-  height: calc(var(--spacing-topbar) - 0.25rem);
-}
 :root[data-platform='macos'][data-fullscreen] .titlebar-inset {
   display: none;
 }
 :root[data-platform='macos']:not([data-fullscreen]) .titlebar-pad {
   padding-left: var(--titlebar-pad-left);
 }
-:root[data-platform='macos']:not([data-fullscreen]) .titlebar-pad-rail {
-  padding-left: max(0.5rem, calc(var(--titlebar-pad-left) - var(--spacing-rail)));
+:root[data-platform='macos']:not([data-fullscreen]) .titlebar-brand {
+  display: none;
 }
-:root[data-platform='macos']:not([data-fullscreen]) .rail-divider {
-  position: relative;
-  border-right-color: transparent;
+
+.menu-surface {
+  background: var(--color-panel);
 }
-:root[data-platform='macos']:not([data-fullscreen]) .rail-divider::before,
-:root[data-platform='macos']:not([data-fullscreen]) .rail-divider::after {
-  content: '';
-  position: absolute;
-  pointer-events: none;
-  background: var(--color-line);
-}
-:root[data-platform='macos']:not([data-fullscreen]) .rail-divider::before {
-  top: calc(var(--spacing-topbar) - 1px);
-  left: 0;
-  right: 0;
-  height: 1px;
-}
-:root[data-platform='macos']:not([data-fullscreen]) .rail-divider::after {
-  top: var(--spacing-topbar);
-  bottom: 0;
-  right: -1px;
-  width: 1px;
+@media (min-width: 48rem) and (prefers-reduced-transparency: no-preference) {
+  :root[data-platform='macos'] body:has(.shell-frame) {
+    background: transparent;
+  }
+  :root[data-platform='macos'] .shell-frame {
+    background: transparent;
+  }
+  :root[data-platform='macos'] .menu-surface {
+    background: color-mix(in srgb, var(--color-panel) 62%, transparent);
+  }
 }
 
 .notice-island-anchor {

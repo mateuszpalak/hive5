@@ -74,7 +74,7 @@ describe('Apps at the bottom of the Home panel (PLQ-988)', () => {
     h.catalog = [offer('github', 'GitHub', true), offer('linear', 'Linear', true), offer('sentry', 'Sentry'), offer('tailscale', 'Tailscale', true)];
     const { container } = show();
     await screen.findByRole('link', { name: '2 connected' });
-    expect([...container.querySelectorAll('[data-app-logo]')].map((e) => e.getAttribute('data-app-logo'))).toEqual(['linear', 'tailscale', 'github', 'sentry']);
+    expect([...container.querySelectorAll('[data-app-logo]')].map((e) => e.getAttribute('data-app-logo'))).toEqual(['linear', 'tailscale', 'github']);
   });
 
   it('leaves out an integration the organization turned off', async () => {

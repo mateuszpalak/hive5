@@ -5,13 +5,13 @@ import type { NavItem } from '@/module-api';
 import { openCommandPalette } from '@/lib/commands';
 import { detectMac, formatShortcut } from '@/lib/shortcuts';
 import { ModuleSlot } from '@/lib/slots';
-import { Button, cn, Kbd } from '@/ui';
+import { Button, cn } from '@/ui';
 import { registerTopBarSlot, TopBarButton } from '../top-bar-slots';
 import { shellMessages } from '../messages';
 import { isSectionView, useNoViews } from './nav';
 import { segmentLabel, useBreadcrumbTrail, type BreadcrumbSegment } from './breadcrumb';
-import { useActiveView } from './SectionPanel';
-import { PANEL_TOGGLE_SHORTCUT, SECTION_PANEL_ID } from './layout';
+import { useActiveView } from './menu-views';
+import { PANEL_TOGGLE_SHORTCUT, SIDEBAR_ID } from './layout';
 
 const IS_MAC = detectMac();
 
@@ -77,38 +77,32 @@ function Breadcrumb({ item, collapsed }: { item: NavItem; collapsed: boolean }) 
 }
 
 function SearchButton() {
+  const label = shellMessages.t('sidebar.search');
   return (
-    <button
-      type="button"
-      aria-label={shellMessages.t('sidebar.search')}
-      onClick={() => openCommandPalette('search')}
-      className="flex h-control-md shrink-0 items-center gap-2 rounded-sm border border-line bg-panel px-2 text-left text-sm text-muted transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none lg:w-60"
-    >
-      <Search className="size-3.5 shrink-0" aria-hidden />
-      <span className="hidden min-w-0 flex-1 truncate lg:inline">{shellMessages.t('topbar.search')}</span>
-      <span className="hidden lg:inline-flex">
-        <Kbd>{formatShortcut('mod+k', IS_MAC)}</Kbd>
-      </span>
-    </button>
+    <TopBarButton aria-label={label} title={`${label} (${formatShortcut('mod+k', IS_MAC)})`} onClick={() => openCommandPalette('search')}>
+      <Search />
+    </TopBarButton>
   );
 }
 
 export function TopBar({ item, collapsed, onTogglePanel }: { item: NavItem | null; collapsed: boolean; onTogglePanel: () => void }) {
   const label = collapsed ? shellMessages.t('sidebar.expand') : shellMessages.t('sidebar.collapse');
   return (
-    <header data-tauri-drag-region className={cn('hidden h-topbar shrink-0 items-center gap-2.5 border-b border-line pr-3 pl-2 md:flex lg:pr-5', collapsed && 'titlebar-pad-rail')}>
-      {item && (
-        <TopBarButton aria-label={label} title={`${label} (${formatShortcut(PANEL_TOGGLE_SHORTCUT, IS_MAC)})`} aria-controls={SECTION_PANEL_ID} aria-expanded={!collapsed} onClick={onTogglePanel}>
-          {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
-        </TopBarButton>
-      )}
+    <header data-tauri-drag-region className={cn('hidden h-topbar shrink-0 items-center gap-2.5 pr-3 pl-2 md:flex lg:pr-5', collapsed && 'titlebar-pad')}>
+      <TopBarButton aria-label={label} title={`${label} (${formatShortcut(PANEL_TOGGLE_SHORTCUT, IS_MAC)})`} aria-controls={SIDEBAR_ID} aria-expanded={!collapsed} onClick={onTogglePanel}>
+        {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+      </TopBarButton>
       {item && <Breadcrumb key={item.to} item={item} collapsed={collapsed} />}
       <div ref={centerRef} data-top-bar-slot="center" className="flex h-full min-w-0 flex-1 items-center gap-1" />
       <div ref={actionsRef} data-top-bar-slot="actions" className="flex shrink-0 items-center gap-1 empty:hidden" />
       <div data-top-bar-cluster="fixed" className="flex shrink-0 items-center gap-2.5">
         <ModuleSlot name="shell.topbar.before-search" props={{ variant: 'bar' }} />
-        <SearchButton />
-        <ModuleSlot name="shell.topbar.end" props={{ variant: 'bar' }} />
+        {collapsed && (
+          <>
+            <SearchButton />
+            <ModuleSlot name="shell.topbar.end" props={{ variant: 'bar' }} />
+          </>
+        )}
       </div>
     </header>
   );
@@ -116,8 +110,8 @@ export function TopBar({ item, collapsed, onTogglePanel }: { item: NavItem | nul
 
 export function PhoneTopBar({ item, onOpenPanel }: { item: NavItem | null; onOpenPanel: () => void }) {
   return (
-    <header className="titlebar-pad flex h-13 shrink-0 items-center gap-1 border-b border-line bg-bg px-2 safe-area-pad md:hidden">
-      <Button variant="ghost" size="icon" aria-label={shellMessages.t('nav.menu')} aria-controls={SECTION_PANEL_ID} onClick={onOpenPanel}>
+    <header className="titlebar-pad flex h-13 shrink-0 items-center gap-1 bg-bg px-2 safe-area-pad md:hidden">
+      <Button variant="ghost" size="icon" aria-label={shellMessages.t('nav.menu')} aria-controls={SIDEBAR_ID} onClick={onOpenPanel}>
         <MenuIcon className="size-5" />
       </Button>
       <span className="min-w-0 flex-1 truncate text-base font-semibold text-ink">{item?.label}</span>

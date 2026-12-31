@@ -1,4 +1,4 @@
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ListFilter } from 'lucide-react';
 import type { SidebarFilter } from '@/module-api';
 import { cn, Menu } from '@/ui';
 import { SIDEBAR_FILTERS, useSidebarFilter } from './sidebar-filter';
@@ -8,9 +8,6 @@ import { lazyRecord } from '@/lib/i18n';
 import { shellMessages } from './messages';
 
 export const SIDEBAR_FILTER_LABEL: Readonly<Record<SidebarFilter, string>> = lazyRecord(SIDEBAR_FILTERS, (f) => shellMessages.t(`sidebar.filter.${f}`));
-
-export const SIDEBAR_PANEL_ID = 'sidebar-conversations';
-export const SIDEBAR_FILTER_TRIGGER_ID = 'sidebar-filter';
 
 function useSidebarCounts(): Partial<Record<SidebarFilter, number>> {
   const total: Partial<Record<SidebarFilter, number>> = {};
@@ -27,8 +24,10 @@ function useSidebarCounts(): Partial<Record<SidebarFilter, number>> {
 export function SidebarFilters() {
   const [filter, setFilter] = useSidebarFilter();
   const counts = useSidebarCounts();
+  const label = `${shellMessages.t('sidebar.filterLabel')}: ${SIDEBAR_FILTER_LABEL[filter]}`;
   return (
     <Menu
+      align="end"
       items={SIDEBAR_FILTERS.map((f) => ({
         label: SIDEBAR_FILTER_LABEL[f],
         icon: f === filter ? <Check /> : <span className="size-3.5" />,
@@ -38,16 +37,15 @@ export function SidebarFilters() {
       trigger={(p) => (
         <button
           {...p}
-          id={SIDEBAR_FILTER_TRIGGER_ID}
           type="button"
-          aria-label={`${shellMessages.t('sidebar.filterLabel')}: ${SIDEBAR_FILTER_LABEL[filter]}`}
+          aria-label={label}
+          title={label}
           className={cn(
-            'flex h-control-sm items-center gap-1 rounded-sm px-2 text-xs font-medium transition-colors hover:bg-selected hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none',
-            filter === 'all' ? 'text-muted' : 'bg-selected text-ink',
+            'grid size-control-md shrink-0 place-items-center rounded-md transition-colors hover:bg-selected hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:size-touch',
+            filter === 'all' ? 'text-subtle' : 'bg-selected text-ink',
           )}
         >
-          {SIDEBAR_FILTER_LABEL[filter]}
-          <ChevronDown aria-hidden className="size-3 text-subtle" />
+          <ListFilter aria-hidden className="size-3.5" />
         </button>
       )}
     />
