@@ -330,7 +330,11 @@ impl Runner {
             self.reject(run_id, "unsupported", why);
             return false;
         }
-        let active = u32::try_from(self.runs.runs.values().filter(|r| !r.finished).count()).unwrap_or(u32::MAX);
+        if self.self_update.updating() {
+            self.reject(run_id, "busy", "The device is installing a newer hive5-core; the run starts after it");
+            return false;
+        }
+        let active = u32::try_from(self.active_runs()).unwrap_or(u32::MAX);
         if active >= self.cfg.max_runs() {
             self.reject(run_id, "busy", "The device is already running the maximum number of runs");
             return false;

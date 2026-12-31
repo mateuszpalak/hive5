@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Device, DevicesResponse } from '../devices.ts';
+import { DEVICE_UPDATE_STATES } from '../device-update.ts';
 import { deviceWorkspaceSettingsSchema } from '../local-sessions.ts';
 import { conforms, droppable, idSchema, isoDateSchema, tolerantEnum } from '../wire-schema.ts';
 
@@ -33,6 +34,16 @@ export const deviceSchema = conforms<Device>()(
     providerLogin: z.boolean().nullable().optional(),
     maxConcurrentRuns: z.number().int().positive().nullable().optional(),
     maxRunsSettable: z.boolean().nullable().optional(),
+    update: droppable(
+      z.looseObject({
+        state: tolerantEnum(DEVICE_UPDATE_STATES, 'idle'),
+        release: z.string().nullable().default(null),
+        error: z.string().nullable().default(null),
+        newVersion: z.string().nullable().default(null),
+        supported: z.boolean().nullable().default(null),
+        automatic: z.boolean().default(false),
+      }),
+    ),
   }),
 );
 

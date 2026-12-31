@@ -11,6 +11,7 @@ import { ApprovePairingDialog } from './ApprovePairing';
 import { OpenPreviews } from './OpenPreviews';
 import { EnvironmentConsents } from './EnvironmentConsents';
 import { DeviceColumns, DeviceRow } from './DeviceRow';
+import { UpdateAllButton } from './DeviceUpdate';
 import { formatUserCode, pairCodeFromUrl } from './pairing';
 import { useDeviceProviderLogins } from './ProviderLogin';
 import { ThisDeviceCard } from './ThisDevice';
@@ -53,6 +54,7 @@ export function DevicesPanel() {
         description={t('devices.description')}
         actions={
           <>
+            <UpdateAllButton devices={(devices.data ?? []).filter((d) => d.ownerId === user.id && d.id !== localDevice.data?.deviceId)} />
             {(devices.data ?? []).length > 0 && <AddServerButton onClick={() => setAddingServer(true)} />}
             <Menu
               align="end"

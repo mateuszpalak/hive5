@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { DeviceUpdate } from './device-update.ts';
 import type { Id, IsoDate } from './primitives.ts';
 import { type DeviceSandboxStatus, type DeviceSandboxSettings, deviceSandboxSettingsSchema } from './device-sandbox.ts';
 import { type DeviceHerdrSettings, deviceHerdrSettingsSchema, type DeviceIntegrationSettings, deviceIntegrationSettingsSchema } from './local-sessions.ts';
@@ -24,6 +25,7 @@ export interface Device {
   providerLogin?: boolean | null;
   maxConcurrentRuns?: number | null;
   maxRunsSettable?: boolean | null;
+  update?: DeviceUpdate;
 }
 
 export const registerDeviceBodySchema = z.object({
@@ -44,6 +46,7 @@ export const updateDeviceBodySchema = z.object({
   integrations: deviceIntegrationSettingsSchema.optional(),
   herdr: deviceHerdrSettingsSchema.optional(),
   sandbox: deviceSandboxSettingsSchema.optional(),
+  automaticUpdates: z.boolean().optional(),
 });
 
 export const DEVICE_MAX_RUNS = { min: 1, max: 64 } as const;

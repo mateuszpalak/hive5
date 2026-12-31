@@ -11,6 +11,7 @@ import { environmentReportSchema } from './environments.ts';
 import { deviceBrowserErrorSchema, deviceBrowserResultSchema, deviceRecordingPartSchema, deviceScreenshotSchema, type BrowserCheckRequest } from './browser-check.ts';
 import { DEVICE_PREVIEW_END_REASONS } from './preview.ts';
 import { deviceMetricsSchema } from './device-metrics.ts';
+import { deviceUpdateReportSchema } from './device-update.ts';
 import { deviceProviderReportSchema, type DeviceProviderLoginProvider } from './device-provider-login.ts';
 
 export const RUNNER_PROTOCOL_VERSION = 2;
@@ -51,6 +52,7 @@ export const RUNNER_FEATURES = [
   'browser',
   'browser_recording',
   'preview',
+  'self_update',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
@@ -62,6 +64,7 @@ export const GATED_RUNNER_FEATURES = {
   browser: '0.1.3',
   browser_recording: '0.1.3',
   preview: '0.1.3',
+  self_update: '0.2.1',
 } as const satisfies Partial<Record<RunnerFeature, string>>;
 
 export const LOCAL_LIVE_RUNNER_FEATURES: readonly RunnerFeature[] = ['local_sessions', 'local_sessions_live'];
@@ -137,6 +140,7 @@ export type RunnerServerMessage =
   | { t: 'preview.open'; previewId: Id; runId: Id; expiresInMs: number }
   | { t: 'preview.connect'; previewId: Id; connectionId: Id }
   | { t: 'preview.close'; previewId: Id }
+  | { t: 'runner.update'; cancel?: boolean }
   | { t: 'pong'; id?: string }
   | { t: 'error'; code: string; message: string };
 
@@ -300,6 +304,7 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
     t: z.literal('device.metrics'),
     metrics: deviceMetricsSchema,
   }),
+  z.object({ t: z.literal('device.update'), ...deviceUpdateReportSchema.shape }),
   z.object({
     t: z.literal('provider.login.url'),
     loginId: z.string().min(1).max(100),

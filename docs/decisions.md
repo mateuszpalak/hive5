@@ -5647,3 +5647,22 @@ Fixed on the way: a dropped card flew back to its old column before it showed in
 Consequences: web only, no new dependency (`motion`, D173). Rules in `docs/DESIGN.md`, "Motion".
 
 PRs: `feat/more-motion` (PLQ-991).
+
+<a id="d237"></a>
+## D237 (2026-12-31) A runner on a server is updated from the app, with signed releases
+
+Context: PLQ-995. A runner on a VPS had to be updated by hand on every machine, because it runs without root and cannot replace its own program.
+
+Decision of the owner (2026-12-31): the app gets an **Update** button for such a runner, releases of hive5-core are signed, and a runner can update by itself when nothing runs, off by default.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **A small root helper on the machine does one thing**: install the newest official release. A request carries no data, so neither the server nor an agent can choose a file, an address or a version.
+- **The update waits for the agents**, and new runs wait in the queue until it ends.
+- **The previous version comes back** when the new one does not connect within two minutes.
+- **The owner of the device updates it**, admins do not (like its other settings).
+- **The signing key belongs to the owner** and stays off GitHub (D168). Without a public key in `runner.sh` the helper is not installed.
+
+Consequences: migration 847 (`runner_devices.automatic_updates`), runner feature `self_update`. A runner installed before this needs one more manual run of the installer. Updating the Hive5 server itself from the app stays out.
+
+PRs: `feat/plq-995-runner-update` (PLQ-995).

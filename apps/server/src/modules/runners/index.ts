@@ -4,6 +4,7 @@ import { watchDeviceOwners } from './owner-access.ts';
 import { registerClaudeSessionRoutes } from './routes/claude-sessions.ts';
 import { registerDeviceRoutes } from './routes/devices.ts';
 import { registerDeviceLoadRoute } from './routes/load.ts';
+import { registerDeviceUpdateRoutes, startAutomaticUpdates } from './routes/updates.ts';
 import { registerEnvironmentRoutes } from './routes/environments.ts';
 import { registerHostRunner } from './routes/host-runner.ts';
 import { registerPairingRoutes } from './routes/pairing.ts';
@@ -37,6 +38,7 @@ export async function register(ctx: RunnersContext): Promise<void> {
 
   registerDeviceRoutes(rt);
   registerDeviceLoadRoute(rt);
+  registerDeviceUpdateRoutes(rt);
   registerClaudeSessionRoutes(rt);
   registerProviderLoginRoutes(rt);
   registerEnvironmentRoutes(rt);
@@ -50,7 +52,12 @@ export async function register(ctx: RunnersContext): Promise<void> {
   registerRunnerSocket(rt);
   watchDeviceOwners(rt);
 
+  ctx.onReady(async () => {
+    rt.releases.watch(() => startAutomaticUpdates(rt));
+  });
+
   ctx.onClose(async () => {
+    rt.releases.close();
     rt.hub.close();
   });
 }
