@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ControlButton, Controls, getViewportForBounds, MiniMap, useNodesInitialized, useReactFlow, useViewportStore, type Rect, type Viewport } from '@xyflow/react';
+import { ControlButton, Controls, getViewportForBounds, MiniMap, useInternalNode, useNodesInitialized, useReactFlow, useViewportStore, type Rect, type Viewport } from '@xyflow/react';
 import { Map as MapIcon, Maximize } from 'lucide-react';
 import type { HiveFlowNode } from './graph-utils';
 import { workflowsMessages } from './messages';
@@ -130,8 +130,9 @@ export function useKeepInView(nodeId: string | null, minimap: boolean) {
   const flow = useReactFlow();
   const width = useViewportStore((s) => s.width);
   const height = useViewportStore((s) => s.height);
+  const measured = !!useInternalNode(nodeId ?? '')?.measured.width;
   useEffect(() => {
-    if (!nodeId || !width || !height) return;
+    if (!nodeId || !measured || !width || !height) return;
     const node = flow.getInternalNode(nodeId);
     const w = node?.measured.width;
     const h = node?.measured.height;
@@ -159,6 +160,6 @@ export function useKeepInView(nodeId: string | null, minimap: boolean) {
         else dy -= overY;
       }
     }
-    if (dx || dy) void flow.setViewport({ x: tx + dx, y: ty + dy, zoom }, { duration: 200 });
-  }, [nodeId, width, height, minimap, flow]);
+    if (dx || dy) void flow.setViewport({ x: tx + dx, y: ty + dy, zoom }, { duration: 300 });
+  }, [nodeId, measured, width, height, minimap, flow]);
 }

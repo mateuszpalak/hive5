@@ -1,8 +1,8 @@
 import type { WorkflowEdge, WorkflowGraph, WorkflowNode } from '@hive/contracts';
 import { edgeLabel, RUN_NODE_SIZE as RUN_NODE } from '../graph-utils';
 const COLUMN_GAP = 48;
-const EDGE_GAP = 28;
-const LABELLED_EDGE_GAP = 56;
+const EDGE_GAP = 44;
+const LABELLED_EDGE_GAP = 64;
 
 function reaches(out: ReadonlyMap<string, WorkflowEdge[]>, from: string, to: string): boolean {
   const seen = new Set([from]);

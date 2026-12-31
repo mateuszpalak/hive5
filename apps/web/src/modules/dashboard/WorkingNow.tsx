@@ -1,7 +1,8 @@
+import { useRef } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import type { DashboardAgentItem } from '@hive/contracts';
 import { useAgentList } from '@/shell';
-import { Avatar, Badge } from '@/ui';
+import { Avatar, Badge, useListMotion } from '@/ui';
 import { homeMessages } from './home.messages';
 import { HomeSection } from './HomeSection';
 
@@ -10,10 +11,12 @@ export function WorkingNow({ agents }: { agents: DashboardAgentItem[] }) {
   const navigate = useNavigate();
   const known = useAgentList().data;
   const working = agents.filter((a) => a.status === 'working');
+  const cards = useRef<HTMLUListElement>(null);
+  useListMotion(cards);
   if (working.length === 0) return null;
   return (
     <HomeSection title={t('working.title')} extra={<span className="text-sm text-muted">{t('working.count', { count: working.length })}</span>}>
-      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <ul ref={cards} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {working.map((a) => {
           const agent = known?.find((x) => x.id === a.id);
           return (

@@ -39,6 +39,8 @@ export { RiskChips } from './RiskChips';
 export { StatusMark, StatusText } from './StatusLine';
 export { agentStatus, personStatus, statusLabel, statusUntil, type ShownStatus } from './status-line';
 export { spring, fadeEase, sectionEnter } from './springs';
+export { fadeAway, ghostOf, isInside, type Box } from './ghost';
+export { useListMotion } from './list-motion';
 export { SelectionMark } from './SelectionMark';
 export { RollingNumber } from './RollingNumber';
 export { useArrivals } from './arrivals';

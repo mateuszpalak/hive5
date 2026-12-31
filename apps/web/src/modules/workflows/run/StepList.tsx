@@ -1,7 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import type { WorkflowNode } from '@hive/contracts';
 import { useSession } from '@/shell';
-import { Avatar, Badge, cn, ListGroup, ListTile } from '@/ui';
+import { Avatar, Badge, cn, Collapse, ListGroup, ListTile } from '@/ui';
 import { deviceHoldOf, latestSteps, nodeSubtitle } from '../graph-utils';
 import { formatDuration, NODE_KIND_META, STEP_STATUS_META, stepStatusMeta } from '../meta';
 import type { Catalog, RunDetail, RunStep } from '../types';
@@ -89,11 +89,11 @@ function StepRow({ detail, node, step, who, catalog, open, shownAbove, waitingFo
           <StepError error={step.error} />
         </div>
       )}
-      {open && (
+      <Collapse open={open}>
         <div className="border-t border-line bg-bg px-4 py-3 sm:pl-17">
           <StepDetails detail={detail} nodeId={node.id} catalog={catalog} heading={false} />
         </div>
-      )}
+      </Collapse>
     </li>
   );
 }

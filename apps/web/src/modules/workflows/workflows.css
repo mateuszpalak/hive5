@@ -61,3 +61,213 @@
     transition: none;
   }
 }
+
+@keyframes wf-step-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+@keyframes wf-step-added {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+}
+@keyframes wf-fade {
+  from {
+    opacity: 0;
+  }
+}
+.wf-step-enter {
+  animation: wf-step-enter var(--motion-slower) var(--ease-sharp) backwards;
+}
+.wf-step-added {
+  animation: wf-step-added var(--motion-slower) var(--ease-sharp) backwards;
+}
+.wf-edge-enter,
+.wf-handle-enter {
+  animation: wf-fade var(--motion-slower) var(--ease-sharp) backwards;
+}
+
+@keyframes wf-edge-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes wf-edge-gone {
+  to {
+    opacity: 0;
+  }
+}
+.wf-edge-draw,
+.wf-edge-advance {
+  fill: none;
+  pointer-events: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+}
+.wf-edge-draw {
+  animation:
+    wf-edge-draw 420ms var(--ease-heavy) both,
+    wf-edge-gone var(--motion-slower) var(--ease-sharp) 420ms forwards;
+}
+.wf-edge-advance {
+  animation: wf-edge-draw 950ms var(--ease-heavy) both;
+}
+.react-flow__edge.animated path.react-flow__edge-path {
+  animation: none;
+  stroke-dasharray: none;
+}
+.react-flow__edge-path {
+  transition:
+    stroke var(--motion-slower) var(--ease-sharp),
+    stroke-width var(--motion-slower) var(--ease-sharp);
+}
+
+@keyframes wf-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.wf-running {
+  position: absolute;
+  inset: -1px;
+  z-index: 1;
+  padding: 2.5px;
+  overflow: hidden;
+  border-radius: calc(var(--radius-lg) + 1px);
+  pointer-events: none;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+.wf-running > span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 320px;
+  height: 320px;
+  margin: -160px 0 0 -160px;
+  background: conic-gradient(from 0deg, transparent 0 55%, var(--color-status-working) 92%, transparent 100%);
+  animation: wf-turn 2.6s linear infinite;
+}
+
+@keyframes wf-breathe {
+  50% {
+    opacity: 0.15;
+  }
+}
+.wf-waiting {
+  position: absolute;
+  inset: -5px;
+  z-index: -1;
+  border: 2px solid var(--color-honey);
+  border-radius: calc(var(--radius-lg) + 5px);
+  opacity: 0.7;
+  animation: wf-breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes wf-finished {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.08, 1.4);
+  }
+}
+.wf-finished {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 2px solid var(--color-status-done);
+  border-radius: var(--radius-lg);
+  opacity: 0;
+  animation: wf-finished 700ms var(--ease-sharp);
+}
+
+@keyframes wf-shake {
+  20%,
+  60% {
+    transform: translateX(-4px);
+  }
+  40%,
+  80% {
+    transform: translateX(4px);
+  }
+}
+.wf-step-failed {
+  animation: wf-shake 360ms ease-in-out;
+}
+
+@keyframes wf-status-change {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.wf-status-change {
+  animation: wf-status-change var(--motion-slow) var(--ease-sharp);
+}
+
+.wf-segment-fill {
+  transition:
+    transform 500ms var(--ease-sharp),
+    scale 500ms var(--ease-sharp),
+    background-color var(--motion-slower) var(--ease-sharp);
+}
+@keyframes wf-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+.wf-segment-working::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: linear-gradient(90deg, transparent, var(--color-status-working), transparent);
+  animation: wf-sweep 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wf-step-enter,
+  .wf-step-added,
+  .wf-edge-enter,
+  .wf-handle-enter,
+  .wf-status-change {
+    animation: wf-fade var(--motion-normal) linear;
+    animation-delay: 0ms !important;
+  }
+  .wf-running > span {
+    background: var(--color-status-working);
+    animation: none;
+  }
+  .wf-waiting,
+  .wf-step-failed,
+  .wf-finished,
+  .wf-segment-working::after {
+    animation: none;
+  }
+  .wf-segment-working::after,
+  .wf-edge-draw,
+  .wf-edge-advance {
+    display: none;
+  }
+  .wf-segment-fill,
+  .react-flow__edge-path {
+    transition: none;
+  }
+}

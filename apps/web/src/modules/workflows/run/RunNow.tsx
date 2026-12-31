@@ -59,10 +59,15 @@ function attentionReason(item: AttentionItem, memberName: (id: Id) => string, vi
 function Progress({ detail }: { detail: RunDetail }) {
   const { done, skipped, total } = runProgress(detail);
   return (
-    <p className="text-small text-muted">
-      {t('progress', { done, total })}
-      {skipped > 0 && ` · ${t('skippedCount', { count: skipped })}`}
-    </p>
+    <>
+      <p className="text-small text-muted">
+        {t('progress', { done, total })}
+        {skipped > 0 && ` · ${t('skippedCount', { count: skipped })}`}
+      </p>
+      <span aria-hidden className="mt-2 block h-1 max-w-72 overflow-hidden rounded-full bg-raised" data-testid="run-progress">
+        <span className="wf-segment-fill block h-full origin-left rounded-full bg-muted" style={{ transform: `scaleX(${total ? (done + skipped) / total : 0})` }} />
+      </span>
+    </>
   );
 }
 
