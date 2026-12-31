@@ -5627,3 +5627,23 @@ Engineering choices for the owner to review in the pull request, not owner decis
 Consequences: migration 417 (`tasks.source_hidden`), `projects.settings.linearProjectIds`, `GET /api/tasks/linear/projects` (admins), `linear` app 0.1.1, which lists the projects; an older installed version has to be updated in the Marketplace first. The older `linearProjectId` still routes, but does not filter until the choice is saved.
 
 PRs: `feat/linear-project-choice` (PLQ-989).
+
+<a id="d235"></a>
+## D235 (2026-12-31) More motion on the board, on workflow diagrams and in lists
+
+Context: PLQ-991. Until now a card flew on the board only when somebody else moved it, and a diagram showed progress with a dashed line and colours.
+
+Decision of the owner (2026-12-31): the app gets more motion, above all on the task board and on the workflow diagrams, and in other places too. Extends D173.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **Every movement says something**: where a thing came from, which step works now, what changed. Loops run only where an agent works or a person is awaited.
+- **The bee flies along the line** when a run moves to its next step.
+- **Nothing blocks a click**, and nothing moves under `prefers-reduced-motion`; only short fades stay.
+- **More space between the steps of a run** (44 px instead of 28 px) and smaller arrowheads, so the light on the line is visible.
+
+Fixed on the way: a dropped card flew back to its old column before it showed in the new one; a card dragged between two columns could jump between them until the page stopped (the column is now the one under the pointer); a step added in the editor covered the step below.
+
+Consequences: web only, no new dependency (`motion`, D173). Rules in `docs/DESIGN.md`, "Motion".
+
+PRs: `feat/more-motion` (PLQ-991).

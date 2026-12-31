@@ -24,7 +24,13 @@ export function RunDiagram({ detail, catalog, initialNode, waitingForYou }: { de
       <aside aria-label={tr('stepDetails')} className="flex max-h-[50%] min-h-0 flex-col border-t border-line bg-panel lg:max-h-none lg:w-[380px] lg:shrink-0 lg:border-t-0 lg:border-l">
         <GateFooterContext.Provider value={footer}>
           <div className="min-h-0 flex-1 overflow-y-auto p-4 scrollbar-thin">
-            {selected ? <StepDetails key={selected} detail={detail} nodeId={selected} catalog={catalog} /> : <p className="text-sm text-muted">{tr('clickANodeOnThe')}</p>}
+            {selected ? (
+              <div key={selected} className="animate-rise-in motion-reduce:animate-fade-in">
+                <StepDetails detail={detail} nodeId={selected} catalog={catalog} />
+              </div>
+            ) : (
+              <p className="text-sm text-muted">{tr('clickANodeOnThe')}</p>
+            )}
           </div>
           <div ref={setFooter} className="shrink-0 border-t border-line bg-panel empty:hidden" />
         </GateFooterContext.Provider>

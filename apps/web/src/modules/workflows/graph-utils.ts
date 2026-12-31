@@ -20,11 +20,15 @@ export type FlowNodeData = {
 };
 
 export type HiveFlowNode = Node<FlowNodeData, 'hive'>;
-export type HiveFlowEdge = Edge<{ condition?: string; customLabel?: string; labelPlacement?: LabelPlacement; route?: EdgeRoute }>;
+export type HiveFlowEdge = Edge<{ condition?: string; customLabel?: string; labelPlacement?: LabelPlacement; route?: EdgeRoute; taken?: boolean; flowing?: boolean }>;
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
 export const HIVE_EDGE = 'hive';
+const ARROW_PX = 20;
+const STEP_BELOW_PX = 130;
+const STEP_ASIDE_PX = 280;
+const STEP_ROOM_PX = 90;
 
 export function nodeSubtitle(node: Pick<WorkflowNode, 'kind' | 'config'>, names: { agents?: Map<string, string> } = {}): string {
   const c = node.config;
@@ -174,7 +178,8 @@ export function graphToFlow(graph: WorkflowGraph, opts: FlowOptions = {}): { nod
     const sourceKind = kinds.get(e.source);
     const kind = edgeKind(e, sourceKind);
     const label = edgeLabel(e, sourceKind);
-    const visual = opts.steps ? runEdgeVisual(e, kind, opts.edgeStates?.[e.id], opts.steps[e.target]?.status, opts.steps[e.source]?.status) : editorEdgeVisual(kind);
+    const state = opts.edgeStates?.[e.id];
+    const visual = opts.steps ? runEdgeVisual(e, kind, state, opts.steps[e.target]?.status, opts.steps[e.source]?.status) : editorEdgeVisual(kind);
     const placement = placements[e.id];
     const route = opts.routes?.[e.id];
     return {
@@ -183,7 +188,14 @@ export function graphToFlow(graph: WorkflowGraph, opts: FlowOptions = {}): { nod
       source: e.source,
       target: e.target,
       ...(label ? { label } : {}),
-      data: { ...(e.condition ? { condition: e.condition } : {}), ...(e.label ? { customLabel: e.label } : {}), ...(placement ? { labelPlacement: placement } : {}), ...(route ? { route } : {}) },
+      data: {
+        ...(e.condition ? { condition: e.condition } : {}),
+        ...(e.label ? { customLabel: e.label } : {}),
+        ...(placement ? { labelPlacement: placement } : {}),
+        ...(route ? { route } : {}),
+        ...(state === 'taken' ? { taken: true } : {}),
+        ...(state === 'taken' && opts.steps?.[e.target]?.status === 'running' ? { flowing: true } : {}),
+      },
       ...visual,
     };
   });
@@ -194,7 +206,7 @@ function editorEdgeVisual(kind: EdgeKind): Pick<HiveFlowEdge, 'style' | 'animate
   const color = kind === 'reject' || kind === 'false' ? EDGE_COLORS.reject : EDGE_COLORS.idle;
   return {
     style: { stroke: color, strokeWidth: 1.6, ...(kind === 'reject' ? { strokeDasharray: '6 4' } : {}) },
-    markerEnd: { type: MarkerType.ArrowClosed, color, width: 18, height: 18 },
+    markerEnd: { type: MarkerType.ArrowClosed, color, markerUnits: 'userSpaceOnUse', width: ARROW_PX, height: ARROW_PX },
     animated: false,
   };
 }
@@ -227,7 +239,7 @@ export function runEdgeVisual(
   return {
     animated,
     style: { stroke: color, strokeWidth: width, ...(dash ? { strokeDasharray: dash } : {}) },
-    markerEnd: { type: MarkerType.ArrowClosed, color, width: 18, height: 18 },
+    markerEnd: { type: MarkerType.ArrowClosed, color, markerUnits: 'userSpaceOnUse', width: ARROW_PX, height: ARROW_PX },
   };
 }
 
@@ -290,7 +302,12 @@ export function defaultNode(kind: WorkflowNodeKind, id: string, position: { x: n
 }
 
 export function nextPosition(nodes: { position: { x: number; y: number } }[], anchor?: { x: number; y: number }): { x: number; y: number } {
-  if (anchor) return { x: anchor.x, y: anchor.y + 130 };
+  if (anchor) {
+    const y = anchor.y + STEP_BELOW_PX;
+    const free = (x: number) => nodes.every((n) => Math.abs(n.position.x - x) >= STEP_ASIDE_PX || Math.abs(n.position.y - y) >= STEP_ROOM_PX);
+    const sides = [0, ...nodes.flatMap((_, i) => [i + 1, -(i + 1)])];
+    return { x: sides.map((side) => anchor.x + side * STEP_ASIDE_PX).find(free) ?? anchor.x, y };
+  }
   if (nodes.length === 0) return { x: 0, y: 0 };
   const maxY = Math.max(...nodes.map((n) => n.position.y));
   const xs = nodes.filter((n) => n.position.y === maxY).map((n) => n.position.x);

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  closestCorners,
   DndContext,
   DragOverlay,
   MeasuringStrategy,
@@ -21,7 +20,9 @@ import { DEFAULT_TASK_COLUMN_COLORS, type Id, type Task } from '@hive/contracts'
 import { Button, cn, RollingNumber } from '@/ui';
 import { groupByColumn, serverIndex } from './logic';
 import { TaskCard } from './TaskCard';
-import { CARD_ATTRIBUTE, useCardMotion } from './card-motion';
+import { CARD_ATTRIBUTE, useCardMotion, useReceivedPulse } from './card-motion';
+import { LANE_PREFIX, laneUnderPointer } from './lane-collision';
+import { LiftedCard } from './LiftedCard';
 import type { TaskColumn } from './types';
 import { tasksMessages } from './messages';
 
@@ -57,9 +58,9 @@ export function columnColor(column: Pick<TaskColumn, 'key' | 'color' | 'isDone'>
   return column.isDone ? 'var(--color-done)' : 'var(--color-subtle)';
 }
 
-const COL_PREFIX = 'col:';
 const PHONE_QUERY = '(max-width: 639px)';
 const LANE_INSET = 16;
+const DROP_WAIT_MS = 700;
 type Items = Record<string, Id[]>;
 
 function toItems(grouped: Record<string, Task[]>): Items {
@@ -73,9 +74,18 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
   const byId = useMemo(() => new Map(allTasks.map((t) => [t.id, t])), [allTasks]);
   const [dragItems, setDragItems] = useState<Items | null>(null);
   const [activeId, setActiveId] = useState<Id | null>(null);
-  const items = dragItems ?? baseItems;
+  const [dropped, setDropped] = useState<Items | null>(null);
+  useEffect(() => setDropped(null), [baseItems]);
+  useEffect(() => {
+    if (!dropped) return;
+    const giveUp = setTimeout(() => setDropped(null), DROP_WAIT_MS);
+    return () => clearTimeout(giveUp);
+  }, [dropped]);
+  const items = dragItems ?? dropped ?? baseItems;
+  const collision = laneUnderPointer((lane) => items[lane] ?? []);
   const scroller = useRef<HTMLDivElement>(null);
-  useCardMotion(scroller, items, activeId !== null);
+  const compact = selectedId != null;
+  useCardMotion(scroller, items, activeId !== null, compact);
   const startedAtTasks = useRef(false);
   const [edges, setEdges] = useState({ start: false, end: false });
   const measure = useCallback(() => {
@@ -98,7 +108,7 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
 
   const containerOf = (id: UniqueIdentifier, from: Items = items): string | null => {
     const s = String(id);
-    if (s.startsWith(COL_PREFIX)) return s.slice(COL_PREFIX.length);
+    if (s.startsWith(LANE_PREFIX)) return s.slice(LANE_PREFIX.length);
     return Object.keys(from).find((k) => from[k]!.includes(s)) ?? null;
   };
 
@@ -109,6 +119,7 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
 
   const onDragStart = (e: DragStartEvent) => {
     setActiveId(String(e.active.id));
+    setDropped(null);
     setDragItems(baseItems);
   };
 
@@ -138,7 +149,7 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
     if (!task || !to) return reset();
     let list = cur[to]!;
     const overId = over ? String(over.id) : null;
-    if (overId && !overId.startsWith(COL_PREFIX) && overId !== id) {
+    if (overId && !overId.startsWith(LANE_PREFIX) && overId !== id) {
       const oldIndex = list.indexOf(id);
       const newIndex = list.indexOf(overId);
       if (oldIndex >= 0 && newIndex >= 0) list = arrayMove(list, oldIndex, newIndex);
@@ -151,6 +162,7 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
     const currentIndex = fullIds.indexOf(id);
     reset();
     if (task.status === to && currentIndex === index) return;
+    setDropped({ ...cur, [to]: list });
     onMove({ taskId: id, status: to, index });
   };
 
@@ -165,13 +177,12 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
   }, [tasks.length, columns, grouped]);
 
   const active = activeId ? byId.get(activeId) : undefined;
-  const compact = selectedId != null;
   const mascotColumn = columns.find((c) => !c.isDone && (items[c.key]?.length ?? 0) === 0)?.key ?? null;
 
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={closestCorners}
+      collisionDetection={collision}
       measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
       onDragStart={onDragStart}
       onDragOver={onDragOver}
@@ -227,8 +238,12 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
           </>
         )}
       </div>
-      <DragOverlay dropAnimation={{ duration: 160, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' }}>
-        {active ? <TaskCard task={active} taskKey={`${keyPrefix}-${active.number}`} columns={columnsFor?.(active) ?? columns} boardName={boardNameFor?.(active)} onOpen={() => {}} overlay /> : null}
+      <DragOverlay dropAnimation={{ duration: 220, easing: 'cubic-bezier(0.165, 0.84, 0.44, 1)' }}>
+        {active ? (
+          <LiftedCard>
+            <TaskCard task={active} taskKey={`${keyPrefix}-${active.number}`} columns={columnsFor?.(active) ?? columns} boardName={boardNameFor?.(active)} onOpen={() => {}} overlay />
+          </LiftedCard>
+        ) : null}
       </DragOverlay>
     </DndContext>
   );
@@ -254,8 +269,10 @@ function BoardColumn(props: {
   onMove: (taskId: Id, status: string) => void;
 }) {
   const { column, ids, byId } = props;
-  const { setNodeRef, isOver } = useDroppable({ id: `${COL_PREFIX}${column.key}`, data: { type: 'column' } });
+  const { setNodeRef, isOver } = useDroppable({ id: `${LANE_PREFIX}${column.key}`, data: { type: 'column' } });
   const shown = props.visible;
+  const mark = useRef<HTMLSpanElement>(null);
+  useReceivedPulse(mark, props.total);
   return (
     <section
       aria-label={column.name}
@@ -266,7 +283,7 @@ function BoardColumn(props: {
       )}
     >
       <header className="flex h-7 shrink-0 items-center gap-2 px-1 pointer-coarse:h-touch">
-        <span className="size-2 shrink-0 rounded-full border-[1.5px]" style={{ borderColor: columnColor(column) }} aria-hidden />
+        <span ref={mark} className="size-2 shrink-0 rounded-full border-[1.5px]" style={{ borderColor: columnColor(column) }} aria-hidden />
         <h2 className="min-w-0 truncate text-sm font-medium">{column.name}</h2>
         <span className="shrink-0 text-small text-subtle tabular-nums" title={shown !== props.total ? tr('ofFiltered', { shown, total: props.total }) : undefined}>
           <RollingNumber value={shown} label={shown !== props.total ? `${shown}/${props.total}` : String(props.total)} />
@@ -320,7 +337,7 @@ function BoardColumn(props: {
 }
 
 function CollapsedLane({ column, total, onAdd }: { column: TaskColumn; total: number; onAdd: () => void }) {
-  const { setNodeRef, isOver } = useDroppable({ id: `${COL_PREFIX}${column.key}`, data: { type: 'column' } });
+  const { setNodeRef, isOver } = useDroppable({ id: `${LANE_PREFIX}${column.key}`, data: { type: 'column' } });
   return (
     <section
       ref={setNodeRef}

@@ -1,7 +1,8 @@
-import { createContext, useContext, type FormHTMLAttributes, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react';
+import { createContext, useContext, useRef, type FormHTMLAttributes, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { cn } from './cn';
 import { EmptyStateIcon } from './EmptyState';
+import { useListMotion } from './list-motion';
 
 export const LIST_BOX = 'divide-y divide-line overflow-hidden rounded-xl border border-line';
 
@@ -27,8 +28,10 @@ export function ListGroup({
   label?: ReactNode;
   actions?: ReactNode;
 }) {
+  const rows = useRef<HTMLUListElement>(null);
+  useListMotion(rows);
   const list = (
-    <ul role="list" data-list-group className={cn(LIST_BOX, !label && !actions && className)} {...rest}>
+    <ul ref={rows} role="list" data-list-group className={cn(LIST_BOX, !label && !actions && className)} {...rest}>
       {children}
     </ul>
   );

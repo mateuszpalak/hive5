@@ -1590,3 +1590,9 @@ a decision, add or move the path here.
 - `apps/server/src/modules/tasks/`: `migrations/417_tasks_source_hidden.sql`, `service/tasks.ts` (`setHidden`)
 - `apps/web/src/`: `app/LinearProjectsField.tsx`, `app/project-draft.ts`, `modules/tasks/logic.ts`, `modules/tasks/TasksToolbar.tsx`
 - `plugins/linear/0.1.1/`: `client.ts` (`listProjects`)
+
+## D235: More motion on the board, on workflow diagrams and in lists
+
+- `apps/web/src/ui/`: `list-motion.ts` (`useListMotion`), `ghost.ts`
+- `apps/web/src/modules/tasks/`: `card-motion.ts`, `LiftedCard.tsx`, `lane-collision.ts`
+- `apps/web/src/modules/workflows/`: `EdgeMotion.tsx`, `graph-entrance.ts`, `workflows.css`, `editor/use-leaving-steps.ts`
