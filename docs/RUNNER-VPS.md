@@ -185,6 +185,9 @@ pairing token (or a device code) pairs the host the usual way and deletes an unu
   mappings and restarts the service only when something changed.
 - `sudo sh runner.sh --upgrade`: only the binary (and the unit), then a restart. A restart drains:
   running agent turns get up to 60 s.
+- **From the app (PLQ-995, D237):** Settings → Devices shows a newer version and **Update** on a runner
+  that has the update helper. The helper comes with `runner.sh`, so an older runner needs one more
+  `sudo sh runner.sh --upgrade`. See [below](#updates-from-the-app-plq-995-d237).
 - `sudo sh runner.sh --uninstall`: stops and removes the service and the binary; the pairing,
   sessions and checkouts in `/var/lib/hive5` stay (installing again reuses the pairing).
   `--uninstall --purge` also deletes `/var/lib/hive5` and the `hive5` user; remove the device in
@@ -192,6 +195,33 @@ pairing token (or a device code) pairs the host the usual way and deletes an unu
 
 Status: `systemctl status hive5-runner`, logs: `journalctl -u hive5-runner -f` (and
 `/var/lib/hive5/core/logs/`), sessions: `sudo -u hive5 HIVE5_CORE_STATE_DIR=/var/lib/hive5/core hive5-core ls`.
+
+### Updates from the app (PLQ-995, D237)
+
+The daemon runs without root and cannot replace its own program. `runner.sh` therefore installs a
+second, root-owned part, which does one thing: install the newest signed release.
+
+| file | owner | what for |
+|---|---|---|
+| `/usr/local/lib/hive5/hive5-runner-update` | root | the helper, started by `hive5-runner-update.service` |
+| `/usr/local/lib/hive5/release-signing-key.pem` | root | the public key releases are checked with |
+| `hive5-runner-update.path` | root | starts the service when `requests/now` appears |
+| `/var/lib/hive5-update/requests/` | `hive5` | `now`: the daemon asks for an update; `online`: the process id of a connected daemon |
+| `/var/lib/hive5-update/{status,release}` | root | what the helper reports and the installed release |
+
+- **A request carries no data.** The app, the server and an agent can ask for an update, and that is
+  all: the address, the key and the program names are in the helper. The worst a false request does is
+  install the newest official release.
+- **The helper refuses** a release that is older than the installed one, has no valid signature or
+  checksum, or says another version than its name.
+- **It waits for the agents.** The daemon writes the request only when no run is active, and answers
+  `busy` to new runs until the update ends (the server queues them).
+- **It goes back.** When the new daemon does not connect to the server within 120 s, the previous program
+  returns, and the app says so.
+- "Update by itself when nothing runs" is off by default. The server reads the newest release name every
+  10 minutes (`https://hive5.run/download/core/LATEST`, only when desktop updates are configured, or
+  `HIVE_RUNNER_RELEASE_URL`) and does not repeat a release that failed.
+- Log: `journalctl -u hive5-runner-update`.
 
 ## For automation (PLQ-507 "Add VPS")
 
@@ -330,23 +360,23 @@ for `uname -m` and `SHA256SUMS` into a temporary directory, takes the one line f
 broken file on the way; the binary and `SHA256SUMS` come from the same origin, so the trust anchor
 is the hive5.run domain (HTTPS) and write access to the GitHub releases (D126).
 
-### Not there yet: a signature the installers check (D168, PLQ-884)
+### The signature (D168, D237)
 
-A signature needs a key that only the owner can create, so nothing in the repository expects one
-today. The steps, in an order that never breaks an installer that is already in use:
+`SHA256SUMS` is signed with an ECDSA P-256 key, and `runner.sh` and the update helper check
+`SHA256SUMS.sig` with `openssl dgst -sha256 -verify` against the public key inside `runner.sh`.
 
-1. The owner creates a key pair on an offline or trusted machine and keeps the private key and its
-   password out of this repository and out of GitHub. Choose the tool first: `minisign` is small but
-   missing on most fresh servers (the installer would have to install it from the distribution);
-   an ECDSA P-256 key checked with `openssl dgst -sha256 -verify` needs only OpenSSL.
-2. `packaging/core/release.sh` and `packaging/arch/release.sh` sign `SHA256SUMS` and
-   `<package>.sha256` and upload the signature next to them; `apps/landing/src/downloads.ts` lets the
-   new file names through. Publish at least one release this way.
-3. Only then `runner.sh` and `install.sh` get the public key and refuse a release without a valid
-   signature.
+- **The owner creates the key once**, on their own computer: `packaging/core/create-signing-key.sh`. The
+  private key stays in `~/.hive5-release/core-signing-key.pem`, protected with a password. It never goes
+  into the repository or to GitHub. The script writes the public key into `runner.sh`.
+- `packaging/core/release.sh` signs before it publishes and refuses to publish without a matching key.
+- **Order:** publish a signed release first, then deploy the landing page. An installer with a key refuses
+  the releases from before it.
+- Until `runner.sh` has a key, it checks the checksum only and does not install the update helper.
+- A lost key means that every runner needs one manual run of an installer with a new key.
 
-The scripts themselves come from hive5.run, so the signature protects against a changed GitHub
-release, not against a changed landing site.
+`runner.sh` itself comes from hive5.run, so on the first installation the signature protects against a
+changed GitHub release, not against a changed landing page. Later updates use the key and the helper that are
+on the machine already, so they are protected from both. The Arch package (`install.sh`) has no signature yet.
 
 ### Versions
 
@@ -399,5 +429,5 @@ curl -fsSL https://hive5.run/runner.sh | head -n 3
 `release.sh --upload-only` refuses a commit that is not on `origin/main`, a build that is not the
 one in `LATEST`, a `.dirty` build and a release name already published with other checksums.
 
-Existing runners do not update themselves: run `sudo sh runner.sh --upgrade` on each VPS (or the
-"Add VPS" command again; it keeps the pairing). Desktop devices update with the desktop app.
+Runners with the update helper offer the new release in Settings → Devices. On older ones run
+`sudo sh runner.sh --upgrade` once. Desktop devices update with the desktop app.

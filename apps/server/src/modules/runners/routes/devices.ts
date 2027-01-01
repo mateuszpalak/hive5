@@ -145,6 +145,11 @@ async function updateDevice(rt: RunnersRuntime, orgId: Id, userId: Id, id: Id, b
       data: { enabled: body.sandbox.enabled, paths: body.sandbox.paths.map((p) => `${p.access}:${p.path}`) },
     });
   }
+  if (body.automaticUpdates !== undefined) {
+    await repo.setAutomaticUpdates(id, body.automaticUpdates);
+    await ctx.audit({ orgId, actor: { kind: 'user', id: userId }, action: 'runner.device.automatic_updates', target: id, data: { automaticUpdates: body.automaticUpdates } });
+    rt.updates.startAutomatic((await repo.get(id))!);
+  }
   if (body.myDevice !== undefined) {
     await repo.setMyDevice(id, body.myDevice);
     await ctx.audit({ orgId, actor: { kind: 'user', id: userId }, action: 'runner.device.my_device', target: id, data: { myDevice: body.myDevice } });

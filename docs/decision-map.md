@@ -1597,6 +1597,19 @@ a decision, add or move the path here.
 - `apps/web/src/modules/tasks/`: `card-motion.ts`, `LiftedCard.tsx`, `lane-collision.ts`
 - `apps/web/src/modules/workflows/`: `EdgeMotion.tsx`, `graph-entrance.ts`, `workflows.css`, `editor/use-leaving-steps.ts`
 
+## D237: A runner on a server is updated from the app, with signed releases
+
+- `apps/landing/public/runner.sh`
+- `packaging/core/create-signing-key.sh`
+- `packaging/core/release.sh`
+- `packaging/core/test-runner-sh.sh`
+- `crates/hive5-core/src/runner/self_update.rs`
+- `packages/contracts/src/device-update.ts`
+- `apps/server/src/modules/runners/releases.ts`
+- `apps/server/src/modules/runners/updates.ts`
+- `apps/server/src/modules/runners/routes/updates.ts`
+- `apps/web/src/modules/runners/DeviceUpdate.tsx`
+
 ## D238: The steps of an agent open, its status line moves, and decided rows fold away
 
 - `apps/web/src/modules/agents/`: `ToolData.tsx`, `tool-data.ts` (`toolsByRow`, `readableInput`), `ActivityView.tsx` (`Row`)

@@ -29,7 +29,7 @@ describe('server.sh served by the landing page', () => {
   it('follows redirects only to https unless a local http mirror was asked for', () => {
     const lines = ['runner.sh', 'install.sh', 'server.sh'].flatMap((name) => read(`apps/landing/public/${name}`).split('\n'));
     const downloads = lines.filter((l) => /(fetch\(\) \{|^\s*if|as_user sh -c ') ?curl -fsSL/.test(l));
-    expect(downloads.length).toBe(5);
+    expect(downloads.length).toBe(6);
     for (const line of downloads) expect(line).toMatch(/--proto \S+ --proto-redir \S+/);
     expect(script).toContain("proto='=https'");
   });
@@ -312,8 +312,25 @@ describe('runner.sh option parsing', () => {
     expect(r.stdout + r.stderr).not.toContain(hostSecret);
   });
 
+  it('the update helper installs nothing before the signature, the checksum and the version are right', () => {
+    const from = script.indexOf('write_update_helper() {');
+    const helper = script.slice(from, script.indexOf('install_update_helper() {', from));
+    const steps = ['is_older "$wanted" "$current"', 'openssl dgst -sha256 -verify', '"$actual" != "$expected"', '"$said" != "$wanted"', 'hive5-core.previous.new', 'mv -f "$bin.new" "$bin"'];
+    const at = steps.map((s) => helper.indexOf(s));
+    expect(at.every((i) => i > 0)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(helper).toContain('runuser -u "$svc_user" -- "$bin.new" --version');
+  });
+
+  it('carries no signing key or a public one, and offers updates only with it', () => {
+    const key = /^ {2}signing_key='([^']*)'$/m.exec(script)?.[1];
+    expect(key).toMatch(/^$|^-----BEGIN PUBLIC KEY-----\n[A-Za-z0-9+/=\n]+-----END PUBLIC KEY-----$/);
+    expect(script).toContain('[ -n "$signing_key" ] && [ -z "$binary" ] || return 0');
+  });
+
   it('the claim helper sends the host secret only in curl config on stdin', () => {
-    const helper = script.slice(script.indexOf("cat <<'HELPER'"), script.indexOf('\nHELPER\n'));
+    const from = script.indexOf('write_claim_helper() {');
+    const helper = script.slice(from, script.indexOf('\nHELPER\n', from));
     const uses = helper.split('\n').filter((l) => /\$secret(?![_A-Za-z])/.test(l) && !l.trimStart().startsWith('#'));
     expect(uses).toHaveLength(1);
     expect(uses[0]).toContain(`printf 'header = "Authorization: Bearer %s"\\n' "$secret" | curl -sS --max-time 20 -K -`);
