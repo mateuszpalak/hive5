@@ -96,7 +96,7 @@ hive5-core status | ls | read <id> | attach <id> [--control] | kill <id> | appro
 hive5-core herdr status | ls | read <id> | set [--export on|off] [--import on|off]   # §17
 hive5-core env set <repoId> <NAME> | list <repoId> | unset <repoId> <NAME>   # values of a project environment, §20
 hive5-core schema [--json-schema]               # prints the OpenRPC document (or the frame JSON Schema)
-hive5-core --version                            # "hive5-core 0.2.0 (protocol 1)"
+hive5-core --version                            # "hive5-core 0.2.1 (protocol 1)"
 ```
 
 - `daemon` without `--foreground` daemonizes (unix: double fork + `setsid`, stdio to
