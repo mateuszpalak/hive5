@@ -35,7 +35,7 @@ afterEach(() => {
   setLocalePreference('pl');
 });
 
-describe('the status line of a run (PLQ-998, D237)', () => {
+describe('the status line of a run (PLQ-998, D238)', () => {
   it('names the step that works now, then the result, the time and the steps', async () => {
     const { rerender } = render(line('running'));
     expect(text()).toBe('Working…');
