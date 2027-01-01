@@ -190,12 +190,14 @@ struct Runner {
     provider_status: bool,
     provider_limits: bool,
     host_metrics: bool,
+    server_updates: bool,
     provider_login: bool,
     resume_window: bool,
     private_retention: bool,
     logins: Arc<crate::provider_login::Logins>,
     live: Arc<std::sync::Mutex<HashMap<String, String>>>,
     previews: preview::Previews,
+    self_update: crate::runner::self_update::SelfUpdate,
 }
 
 const LIVE_OWNER: &str = "runner";
@@ -264,12 +266,14 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         provider_status: false,
         provider_limits: false,
         host_metrics: false,
+        server_updates: false,
         provider_login: false,
         resume_window: false,
         private_retention: false,
         logins: Arc::default(),
         live: Arc::default(),
         previews: preview::Previews::default(),
+        self_update: crate::runner::self_update::SelfUpdate::from_env(),
     };
     r.update_active();
     r.sweep_kept();
@@ -425,8 +429,12 @@ impl Runner {
         }
     }
 
+    fn active_runs(&self) -> usize {
+        self.runs.runs.values().filter(|r| !r.finished).count()
+    }
+
     fn update_active(&self) {
-        self.shared.set_active(u32::try_from(self.runs.runs.values().filter(|r| !r.finished).count()).unwrap_or(u32::MAX));
+        self.shared.set_active(u32::try_from(self.active_runs()).unwrap_or(u32::MAX));
     }
 }
 

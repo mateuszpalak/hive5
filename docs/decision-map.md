@@ -1602,3 +1602,16 @@ a decision, add or move the path here.
 - `apps/web/src/app/shell/`: `Sidebar.tsx`, `MainMenu.tsx`, `MenuFoot.tsx`, `MenuWarnings.tsx`, `SettingsMenu.tsx`, `menu-views.tsx`, `nav.ts` (`menuGroups`), `layout.ts`, `TopBar.tsx`
 - `apps/web/src/`: `app/status-bar/` (`variant="menu"`), `app/GlobalShortcuts.tsx`, `lib/shortcuts.ts`, `platform/index.ts` (`onOpenSettings`), `ui/NavTabs.tsx`, `modules/tasks/TaskViewTabs.tsx`, `styles.css` (`--font-sans`, `.menu-surface`)
 - `apps/desktop/src-tauri/src/`: `tray.rs`, `i18n.rs`
+
+## D237: A runner on a server is updated from the app, with signed releases
+
+- `apps/landing/public/runner.sh`
+- `packaging/core/create-signing-key.sh`
+- `packaging/core/release.sh`
+- `packaging/core/test-runner-sh.sh`
+- `crates/hive5-core/src/runner/self_update.rs`
+- `packages/contracts/src/device-update.ts`
+- `apps/server/src/modules/runners/releases.ts`
+- `apps/server/src/modules/runners/updates.ts`
+- `apps/server/src/modules/runners/routes/updates.ts`
+- `apps/web/src/modules/runners/DeviceUpdate.tsx`

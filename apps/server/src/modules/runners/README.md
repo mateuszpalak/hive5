@@ -47,6 +47,11 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   the fingerprint it ran and how the commands ended (migration 840: `ready` once it was ready, `failed` when a
   command exited or timed out, whatever order the reports are stored in); `environmentTrial(orgId, repoId)` gives the newest result of the current
   commands (D187).
+- **Updates from the app (PLQ-995, D237)**, migration 847. `releases.ts` keeps the newest hive5-core version
+  (every 10 minutes, `HIVE_RUNNER_RELEASE_URL`; without it only when desktop updates are configured), `updates.ts`
+  builds `Device.update` and starts the automatic ones. `POST /devices/:id/update {cancel?}` (owner only, audited)
+  sends `runner.update`, which names no version: the helper on the machine decides (docs/RUNNER-VPS.md). The last
+  `device.update` report is kept in memory while the runner restarts.
 - **Browser checks (PLQ-912, D189, HIVE5-CORE §21)**, migration 845. `browser` on the environment is part of the
   fingerprint only when it is on, so consents for environments without it stay valid.
   `RunnersService.checkInBrowser(runId, request)` (`browser.ts`) verifies the switch, the owner's current consent,

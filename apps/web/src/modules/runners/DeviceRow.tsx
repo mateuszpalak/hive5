@@ -6,6 +6,7 @@ import { usePreferredDevice, useSetMyDevice, useSetPreferredDevice } from './api
 import { DeviceSandboxSummary } from './SandboxSettings';
 import { DeviceLoginRow } from './ProviderLogin';
 import { DeviceMaxRuns } from './MaxRuns';
+import { DeviceUpdateRow } from './DeviceUpdate';
 import { runnersMessages } from './messages';
 import { errorMessage } from '@hive/contracts';
 
@@ -93,6 +94,7 @@ export function DeviceRow({ device: d, here, login, onRemove }: { device: Device
         />
       </div>
       <div className="empty:hidden">
+        {mine && !here && <DeviceUpdateRow device={d} />}
         <DeviceSandboxSummary device={d} mine={mine} />
         {!here && <DeviceMaxRuns device={d} mine={mine} />}
         {mine && !here && <DeviceLoginRow device={d} login={login} />}

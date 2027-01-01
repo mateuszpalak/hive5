@@ -49,6 +49,7 @@ export * from './modules.ts';
 export * from './runner-jobs.ts';
 export * from './devices.ts';
 export * from './device-sandbox.ts';
+export * from './device-update.ts';
 export * from './environments.ts';
 export * from './browser-check.ts';
 export * from './preview.ts';

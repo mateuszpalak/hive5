@@ -4,6 +4,8 @@ import type { RunnersContext } from './settings.ts';
 import { badRequest, hmac, notFound, sm } from '../../sdk.ts';
 import { RunnerHub } from './hub.ts';
 import { EnvironmentsRepo } from './environments-repo.ts';
+import { CORE_RELEASE_URL, createCoreReleases, type CoreReleases } from './releases.ts';
+import { DeviceUpdates } from './updates.ts';
 import { ALL_TOOLS_OFF, DevicesRepo, type DeviceRecord } from './repo.ts';
 
 const WORKSPACE_OFF_MESSAGE: Record<ExternalWorkspaceSource, ReturnType<typeof sm>> = {
@@ -20,6 +22,8 @@ export interface RunnersRuntime {
   hub: RunnerHub;
   environments: EnvironmentsRepo;
   metrics: Map<Id, { metrics: DeviceMetrics; measuredAt: string }>;
+  releases: CoreReleases;
+  updates: DeviceUpdates;
   member: { preHandler: ReturnType<ModuleContext['auth']['requireOrgRole']> };
   hashToken: (token: string) => string;
   view: (d: DeviceRecord) => Device;
@@ -34,10 +38,11 @@ export interface RunnersRuntime {
 export function createRunnersRuntime(ctx: RunnersContext): RunnersRuntime {
   const repo = new DevicesRepo(ctx.db);
 
-  const view = (d: DeviceRecord): Device => {
+  const view = ({ automaticUpdates, ...d }: DeviceRecord): Device => {
     const online = hub.isOnline(d.id);
     return {
       ...d,
+      update: updates.view({ ...d, automaticUpdates }),
       online,
       sandboxStatus: hub.sandboxStatusOf(d.id),
       providerLogin: online ? hub.supportsFeature(d.id, 'provider_login') : null,
@@ -59,7 +64,10 @@ export function createRunnersRuntime(ctx: RunnersContext): RunnersRuntime {
 
   const metrics = new Map<Id, { metrics: DeviceMetrics; measuredAt: string }>();
   const environments = new EnvironmentsRepo(ctx.db);
-  const hub = createHub(ctx, { repo, environments, announce, metrics });
+  const hub = createHub(ctx, { repo, environments, announce, metrics, updateReported: (deviceId, report) => updates.reported(deviceId, report) });
+
+  const releases = createCoreReleases({ url: ctx.settings.releaseUrl ?? (ctx.config.desktopUpdateManifestUrl ? CORE_RELEASE_URL : ''), log: ctx.log });
+  const updates = new DeviceUpdates(hub, releases);
 
   const workspaceListeners = new Set<WorkspaceListener>();
   function watchWorkspace(listener: WorkspaceListener): () => void {
@@ -89,6 +97,8 @@ export function createRunnersRuntime(ctx: RunnersContext): RunnersRuntime {
     hub,
     environments,
     metrics,
+    releases,
+    updates,
     member: { preHandler: ctx.auth.requireOrgRole('member') },
     hashToken: (token) => hmac(ctx.config.sessionSecret, `device:${token}`),
     view,
@@ -101,7 +111,9 @@ export function createRunnersRuntime(ctx: RunnersContext): RunnersRuntime {
   };
 }
 
-function createHub(ctx: RunnersContext, { repo, environments, announce, metrics }: Pick<RunnersRuntime, 'repo' | 'environments' | 'announce' | 'metrics'>): RunnerHub {
+type HubParts = Pick<RunnersRuntime, 'repo' | 'environments' | 'announce' | 'metrics'> & { updateReported: DeviceUpdates['reported'] };
+
+function createHub(ctx: RunnersContext, { repo, environments, announce, metrics, updateReported }: HubParts): RunnerHub {
   const graceOverride = ctx.settings.resumeGraceMs;
   return new RunnerHub({
     log: ctx.log,
@@ -119,6 +131,11 @@ function createHub(ctx: RunnersContext, { repo, environments, announce, metrics 
     onDeviceReport: (deviceId, report) => {
       if (report.t === 'device.metrics') {
         metrics.set(deviceId, { metrics: report.metrics, measuredAt: new Date().toISOString() });
+        return;
+      }
+      if (report.t === 'device.update') {
+        updateReported(deviceId, report);
+        void announce(deviceId).catch((err) => ctx.log.warn({ err, deviceId }, 'announcing the update of a device failed'));
         return;
       }
       if (report.t === 'run.environment') {

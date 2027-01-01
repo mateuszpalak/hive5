@@ -32,4 +32,6 @@ export const SERVER_MESSAGES_DEVICES_EN = {
   orcaHandoffNotFound: 'Orca handoff not found',
   rexIntegrationOff: 'The Rex integration is turned off. Turn it on in Settings → Features',
   showingRexSessionsTurnedOffDevice: 'Showing Rex sessions is turned off for this device',
+  deviceUpdateOwnerOnly: 'Only the owner of the device can update it',
+  deviceUpdateNotSupported: 'This device cannot update itself from here yet; run the installer on it once more',
 } as const satisfies ServerMessageCatalog;
