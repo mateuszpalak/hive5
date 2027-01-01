@@ -5667,6 +5667,7 @@ Consequences: migration 847 (`runner_devices.automatic_updates`), runner feature
 
 PRs: `feat/plq-995-runner-update` (PLQ-995).
 
+<a id="d238"></a>
 ## D238 (2026-12-31) The steps of an agent open, its status line moves, and decided rows fold away
 
 Context: PLQ-996. The run page showed that an agent ran a command, but its output was only in the raw log. The owner saw a mockup with three changes.
