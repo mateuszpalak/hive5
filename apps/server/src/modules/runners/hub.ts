@@ -72,9 +72,6 @@ const CLAUDE_READ_TIMEOUT_MS = 20_000;
 const LIVE_ATTACH_TIMEOUT_MS = 10_000;
 const MAX_RUNS_TIMEOUT_MS = 10_000;
 
-type LiveEvent = DeviceLiveEvent;
-type LiveOpened = DeviceLiveOpened;
-
 const LOGIN_GRACE_MS = 15_000;
 
 const JUDGE_GRACE_MS = 5_000;
@@ -94,7 +91,7 @@ interface Connection {
 type MessageHandler<M extends RunnerClientMessage> = (conn: Connection, msg: M) => void | Promise<void>;
 type MessageHandlers = { [K in RunnerClientMessage['t']]: MessageHandler<Extract<RunnerClientMessage, { t: K }>> };
 
-export type DeviceReport = Extract<RunnerClientMessage, { t: 'device.providers' | 'device.limits' | 'device.metrics' | 'run.environment' }>;
+export type DeviceReport = Extract<RunnerClientMessage, { t: 'device.providers' | 'device.limits' | 'device.metrics' | 'device.update' | 'run.environment' }>;
 
 export class RunnerHub {
   readonly #connections = new Map<Id, Connection>();
@@ -172,9 +169,7 @@ export class RunnerHub {
   }
 
   sendSettings(deviceId: Id, integrations: Required<DeviceIntegrationSettings>): boolean {
-    const conn = this.#connections.get(deviceId);
-    if (!conn || !conn.features.has('local_sessions')) return false;
-    return this.#send(conn, { t: 'device.settings', herdr: integrations.herdr, integrations });
+    return this.supportsLocalSessions(deviceId) && this.#sendTo(deviceId, { t: 'device.settings', herdr: integrations.herdr, integrations });
   }
 
   readLocal(deviceId: Id, sessionId: string, lines?: number): Promise<string> {
@@ -187,6 +182,10 @@ export class RunnerHub {
 
   maxRunsOf(deviceId: Id): number | null {
     return this.#maxRuns.get(deviceId) ?? null;
+  }
+
+  requestUpdate(deviceId: Id, cancel: boolean): boolean {
+    return this.supportsFeature(deviceId, 'self_update') && this.#sendTo(deviceId, { t: 'runner.update', ...(cancel ? { cancel } : {}) });
   }
 
   async setMaxRuns(deviceId: Id, maxConcurrentRuns: number): Promise<number> {
@@ -231,11 +230,11 @@ export class RunnerHub {
     return this.#ask(this.#reviews, conn, requestId, timeoutMs, { t: 'review.git', requestId, ...request } as RunnerServerMessage);
   }
 
-  openLive(deviceId: Id, attachId: string, req: DeviceLiveRequest, onEvent: (e: LiveEvent) => void): Promise<LiveOpened> {
+  openLive(deviceId: Id, attachId: string, req: DeviceLiveRequest, onEvent: (e: DeviceLiveEvent) => void): Promise<DeviceLiveOpened> {
     const conn = this.#connections.get(deviceId);
     if (!conn) return Promise.reject(new DeviceRequestError('The device is offline'));
     if (!LOCAL_LIVE_RUNNER_FEATURES.every((f) => conn.features.has(f))) return Promise.reject(new DeviceRequestError('The device has an older hive5-core version; update the Hive5 app'));
-    return new Promise<LiveOpened>((resolve, reject) => {
+    return new Promise<DeviceLiveOpened>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.#live.delete(attachId);
         this.#send(conn, { t: 'local.detach', attachId });
@@ -569,6 +568,7 @@ export class RunnerHub {
     'device.providers': (conn, msg) => void (conn.features.has('provider_status') && this.#onDeviceReport(conn.deviceId, msg)),
     'device.limits': (conn, msg) => void (conn.features.has('provider_limits') && this.#onDeviceReport(conn.deviceId, msg)),
     'device.metrics': (conn, msg) => void (conn.features.has('host_metrics') && this.#onDeviceReport(conn.deviceId, msg)),
+    'device.update': (conn, msg) => void (conn.features.has('self_update') && this.#onDeviceReport(conn.deviceId, msg)),
     'run.snapshot': (conn, msg) => {
       const run = this.#own(conn, msg.runId);
       if (!run || !conn.features.has('result_snapshots')) return;

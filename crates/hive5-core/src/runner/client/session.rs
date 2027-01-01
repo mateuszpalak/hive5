@@ -90,15 +90,14 @@ impl Runner {
         self.send(&mine);
         self.finish_failed_starts();
         self.shared.set_state(RunnerState::Online, None);
+        self.self_update.confirm_online();
         let mut herdr_rx = self.d.herdr.subscribe();
         herdr_rx.mark_unchanged();
         let mut orca_rx = self.d.orca.subscribe();
         orca_rx.mark_unchanged();
         let mut rex_rx = self.d.rex.subscribe();
         rex_rx.mark_unchanged();
-        self.send_local_sessions();
-        self.send_orca_sessions();
-        self.send_rex_sessions();
+        self.send_all_local_sessions();
         let mut ping = tokio::time::interval(PING_EVERY);
         ping.tick().await;
         let mut providers = tokio::time::interval(crate::provider_status::REPORT_EVERY);
@@ -106,6 +105,7 @@ impl Runner {
         let mut metrics = tokio::time::interval_at(tokio::time::Instant::now() + crate::host_metrics::FIRST_REPORT_AFTER, crate::host_metrics::REPORT_EVERY);
         let mut host = crate::host_metrics::Sampler::new();
         let mut sweep = tokio::time::interval(KEPT_SWEEP_EVERY);
+        let mut update = tokio::time::interval(crate::runner::self_update::CHECK_EVERY);
         let shared = self.shared.clone();
         let outcome = loop {
             let flush_at = self.pending_text.values().map(|(_, at)| *at).min();
@@ -132,6 +132,7 @@ impl Runner {
                 () = sleep_opt(flush_at) => self.flush_due_text(),
                 _ = ping.tick() => self.send(&json!({"t": "ping"})),
                 _ = sweep.tick() => self.sweep_kept(),
+                _ = update.tick(), if self.server_updates => self.report_update(),
                 _ = providers.tick(), if self.provider_status => self.report_providers(),
                 () = shared.report_providers.notified(), if self.provider_status => self.report_providers(),
                 _ = limits.tick(), if self.provider_limits => self.report_limits(),
@@ -175,6 +176,7 @@ impl Runner {
         self.provider_status = server_has("provider_status");
         self.provider_limits = server_has("provider_limits");
         self.host_metrics = server_has("host_metrics");
+        self.server_updates = server_has(crate::runner::self_update::FEATURE);
         self.provider_login = server_has("provider_login");
         self.resume_window = server_has("resume_window");
         self.private_retention = server_has("private_retention");
@@ -225,6 +227,9 @@ impl Runner {
             "browser_recording",
             "preview"
         ]);
+        if let Some(features) = mine["features"].as_array_mut().filter(|_| self.self_update.supported()) {
+            features.push(json!(crate::runner::self_update::FEATURE));
+        }
         let sb = crate::runner::sandbox::status(self.d.cfg.isolation.sandbox, &self.d.caps);
         mine["sandbox"] = json!({"kind": sb.kind, "reason": sb.reason});
         mine["activeRuns"] = json!(active);
@@ -241,6 +246,13 @@ impl Runner {
         });
     }
 
+    pub(super) fn report_update(&mut self) {
+        let active = self.active_runs();
+        if let Some(message) = self.self_update.tick(active) {
+            self.send(&message);
+        }
+    }
+
     fn report_limits(&self) {
         let (d, tx) = (self.d.clone(), self.ws_tx.clone());
         tokio::spawn(async move {
@@ -248,6 +260,12 @@ impl Runner {
                 let _ = tx.send(Message::Text(msg.to_string().into()));
             }
         });
+    }
+
+    fn send_all_local_sessions(&self) {
+        self.send_local_sessions();
+        self.send_orca_sessions();
+        self.send_rex_sessions();
     }
 
     fn send_local_sessions(&self) {

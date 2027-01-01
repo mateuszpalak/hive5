@@ -71,6 +71,23 @@ else
   mirror_pid=$!
   mirror_get() { curl -fsS "http://127.0.0.1:$mirror_port/download/core/LATEST"; }
 fi
+openssl ecparam -name prime256v1 -genkey -noout -out "$work/signing.pem"
+public_key=$(openssl pkey -in "$work/signing.pem" -pubout)
+python3 -I - "$script" "$work/runner.sh" "$public_key" <<'EOF'
+import re, sys
+source, target, key = sys.argv[1:]
+text, count = re.subn(r"(?m)^  signing_key='[^']*'$", lambda _: f"  signing_key='{key}'", open(source).read())
+assert count == 1
+open(target, 'w').write(text)
+EOF
+script=$work/runner.sh
+chmod 0755 "$script"
+publish() {
+  (cd "$work/mirror/download/core/$1" && sha256sum -- hive5-core-* >SHA256SUMS && openssl dgst -sha256 -sign "$work/signing.pem" -out SHA256SUMS.sig SHA256SUMS)
+  chmod -R a+rX "$work/mirror"
+  echo "$1" >"$work/mirror/download/core/LATEST"
+}
+publish "$release"
 for _ in $(seq 1 20); do mirror_get >/dev/null 2>&1 && break; sleep 0.25; done
 mirror_get >/dev/null || die "mirror did not start"
 
@@ -78,7 +95,7 @@ step "images"
 cat >"$work/Dockerfile.systemd" <<'EOF'
 FROM debian:bookworm
 RUN apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
-      systemd systemd-sysv dbus curl ca-certificates git bubblewrap procps python3 >/dev/null \
+      systemd systemd-sysv dbus curl ca-certificates openssl git bubblewrap procps python3 >/dev/null \
     && rm -rf /var/lib/apt/lists/* \
     && systemctl mask systemd-logind.service getty.target console-getty.service
 # a stand-in Claude Code CLI (the real one needs a login); hive5-core only resolves it here
@@ -109,7 +126,7 @@ out=$(printf '%s\n' "$token" | in_c sh /runner.sh --server "$server_in" --token-
 echo "$out" | sed 's/^/    | /'
 grep -qF "$token" <<<"$out" && die "the token was printed" || ok "token never printed"
 { in_c test -x /usr/local/bin/hive5-core; } || die "binary installed: $(in_c hive5-core --version)"; ok "binary installed: $(in_c hive5-core --version)"
-{ [[ "$(in_c cat /var/lib/hive5/.hive5-runner-release)" == "$release" ]]; } || die "release marker $release"; ok "release marker $release"
+{ [[ "$(in_c cat /var/lib/hive5-update/release)" == "$release" ]]; } || die "release marker $release"; ok "release marker $release"
 { in_c id hive5 >/dev/null; } || die "system user hive5: $(in_c id hive5)"; ok "system user hive5: $(in_c id hive5)"
 { [[ "$(in_c stat -c '%U %a' /var/lib/hive5/core/runner.token)" == "hive5 600" ]]; } || die "runner.token owned by hive5, 0600"; ok "runner.token owned by hive5, 0600"
 { in_c grep -q '"proj-demo": "/srv/demo"' /var/lib/hive5/core/runner.json; } || die "project mapping stored"; ok "project mapping stored"
@@ -157,13 +174,70 @@ step "upgrade to a newly published release"
 new=$release.1
 mkdir -p "$work/mirror/download/core/$new"
 cp "$dist/$release"/* "$work/mirror/download/core/$new/"
-echo "$new" >"$work/mirror/download/core/LATEST"
+publish "$new"
 out=$(in_c sh /runner.sh --upgrade 2>&1) || { echo "$out"; die "upgrade failed"; }
 echo "$out" | grep -E 'downloading|checksum|installed|restarting' | sed 's/^/    | /'
-{ [[ "$(in_c cat /var/lib/hive5/.hive5-runner-release)" == "$new" ]]; } || die "release marker now $new"; ok "release marker now $new"
+{ [[ "$(in_c cat /var/lib/hive5-update/release)" == "$new" ]]; } || die "release marker now $new"; ok "release marker now $new"
 pid3=$(in_c systemctl show -p MainPID --value hive5-runner)
 { [[ "$pid3" != "$pid2" && "$pid3" != 0 ]]; } || die "service restarted on the new binary (pid $pid2 -> $pid3)"; ok "service restarted on the new binary (pid $pid2 -> $pid3)"
 { wait_online e2e-vps true; } || die "device online again after the upgrade"; ok "device online again after the upgrade"
+
+update_of() {
+  curl -fsS "$server/api/runners/devices" -H "authorization: Bearer $admin" | python3 -c '
+import json, sys
+d = [d for d in json.load(sys.stdin)["devices"] if d["name"] == sys.argv[1]][-1]
+u = d["update"]
+print(d["id"], u["supported"], u["state"], u["error"])' "$1"
+}
+wait_update() {
+  for _ in $(seq 1 80); do
+    [[ "$(update_of e2e-vps)" == *" $1" ]] && return 0
+    sleep 0.5
+  done
+  update_of e2e-vps
+  in_c journalctl -u hive5-runner-update --no-pager | tail -n 20
+  return 1
+}
+ask_update() {
+  curl -fsS -o /dev/null -X POST "$server/api/runners/devices/$(update_of e2e-vps | cut -d' ' -f1)/update" -H "authorization: Bearer $admin" -H 'content-type: application/json' -d '{}'
+}
+installed_release() { in_c cat /var/lib/hive5-update/release; }
+in_c sh -c 'mkdir -p /etc/systemd/system/hive5-runner-update.service.d && printf "[Service]\nEnvironment=HIVE5_UPDATE_ONLINE_WAIT=15\n" >/etc/systemd/system/hive5-runner-update.service.d/test.conf && systemctl daemon-reload'
+
+step "update asked for in the app"
+wait_update "True idle None" || die "the runner offers updates"; ok "the runner offers updates"
+next=$release.2
+cp -R "$work/mirror/download/core/$new" "$work/mirror/download/core/$next"
+publish "$next"
+ask_update
+for _ in $(seq 1 60); do [[ "$(installed_release)" == "$next" ]] && break; sleep 0.5; done
+[[ "$(installed_release)" == "$next" ]] || { in_c journalctl -u hive5-runner-update --no-pager | tail -n 20; die "installed $next"; }
+wait_update "True idle None" && wait_online e2e-vps true || die "online again and settled"; ok "installed $next, online again"
+
+step "a release that does not start is rolled back"
+broken=$release.3
+version=$(in_c hive5-core --version)
+mkdir -p "$work/mirror/download/core/$broken"
+for f in "$dist/$release"/hive5-core-*; do
+  # shellcheck disable=SC2016
+  printf '#!/bin/sh\n[ "$1" = --version ] && echo "%s" && exit 0\nexit 1\n' "$version" >"$work/mirror/download/core/$broken/$(basename "$f")"
+done
+publish "$broken"
+ask_update
+wait_update "True failed start" || die "reported as failed: start"; ok "reported as failed: start"
+[[ "$(installed_release)" == "$next" ]] && wait_online e2e-vps true || die "the previous version is back and online"; ok "the previous version is back and online"
+
+step "a release signed with another key is refused"
+forged=$release.4
+cp -R "$work/mirror/download/core/$next" "$work/mirror/download/core/$forged"
+publish "$forged"
+openssl ecparam -name prime256v1 -genkey -noout -out "$work/other.pem"
+openssl dgst -sha256 -sign "$work/other.pem" -out "$work/mirror/download/core/$forged/SHA256SUMS.sig" "$work/mirror/download/core/$forged/SHA256SUMS"
+pid4=$(in_c systemctl show -p MainPID --value hive5-runner)
+ask_update
+wait_update "True failed signature" || die "refused: signature"; ok "refused: signature"
+[[ "$(in_c systemctl show -p MainPID --value hive5-runner)" == "$pid4" && "$(installed_release)" == "$next" ]] || die "nothing was installed or restarted"; ok "nothing was installed or restarted"
+publish "$new"
 
 step "uninstall, keeping the state"
 out=$(in_c sh /runner.sh --uninstall 2>&1) || { echo "$out"; die "uninstall failed"; }
