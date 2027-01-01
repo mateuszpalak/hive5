@@ -61,7 +61,7 @@ describe('readable tool data', () => {
   });
 });
 
-describe('a step that opens (PLQ-997, D237)', () => {
+describe('a step that opens (PLQ-997, D238)', () => {
   it('opens to the command and its result, and closes again', () => {
     render(view([row()], [tool()]));
     expect(step().getAttribute('aria-expanded')).toBe('false');

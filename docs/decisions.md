@@ -5648,7 +5648,7 @@ Consequences: web only, no new dependency (`motion`, D173). Rules in `docs/DESIG
 
 PRs: `feat/more-motion` (PLQ-991).
 
-## D237 (2026-12-31) The steps of an agent open, its status line moves, and decided rows fold away
+## D238 (2026-12-31) The steps of an agent open, its status line moves, and decided rows fold away
 
 Context: PLQ-996. The run page showed that an agent ran a command, but its output was only in the raw log. The owner saw a mockup with three changes.
 
