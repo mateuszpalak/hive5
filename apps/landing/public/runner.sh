@@ -96,7 +96,10 @@ main() {
   signing_key_file=/usr/local/lib/hive5/release-signing-key.pem
   update_unit=hive5-runner-update
   update_env=''
-  signing_key=''
+  signing_key='-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEZOCnwJUPOm1/m3jmE0tJZPOp/+Cv
+Ucn/xp4CcFViRYPjZRGk8+LMQ/jul/w/KJyt7FNs1br1XCKrglSLvl/YBg==
+-----END PUBLIC KEY-----'
   read_host_secret() {
     if [ "$token_stdin" != 0 ] || [ "$ts_key_stdin" != 0 ]; then
       usage "--host-secret-stdin cannot be combined with another -stdin option"
