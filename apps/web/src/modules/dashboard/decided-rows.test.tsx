@@ -43,7 +43,7 @@ afterEach(() => {
   setLocalePreference('pl');
 });
 
-describe('a decided row (PLQ-999, D237)', () => {
+describe('a decided row (PLQ-999, D238)', () => {
   it('stays in its place while it folds, also after the server dropped it', () => {
     const [a, b, c] = [handoff('a'), handoff('b'), handoff('c')];
     const decided = new Map([[b.key, { decision: b, at: 1, said: 'Accepted', folding: false }]]);
