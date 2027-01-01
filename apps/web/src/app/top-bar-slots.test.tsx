@@ -71,9 +71,9 @@ describe('TopBar layout', () => {
     expect(screen.queryByRole('button', { name: 'New' })).toBeNull();
   });
 
-  it('leaves the search and the bell to the open menu (D236)', () => {
+  it('keeps the search at the right end and leaves the bell to the open menu (D236)', () => {
     const { container } = render(<TopBar item={null} collapsed={false} onTogglePanel={() => {}} />);
-    expect(buttonNames(container.querySelector('[data-top-bar-cluster="fixed"]'))).toEqual(['Preview']);
+    expect(buttonNames(container.querySelector('[data-top-bar-cluster="fixed"]'))).toEqual(['Preview', shellMessages.t('sidebar.search')]);
   });
 
   it('with the menu collapsed puts the open preview button directly left of the search and the bell right of it (D199)', () => {

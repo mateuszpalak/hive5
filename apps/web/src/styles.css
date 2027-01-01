@@ -727,7 +727,15 @@ details[open] > :not(summary) {
     background: transparent;
   }
   :root[data-platform='macos'] .menu-surface {
-    background: color-mix(in srgb, var(--color-panel) 62%, transparent);
+    background: color-mix(in srgb, var(--color-panel) 40%, transparent);
+    --color-muted: #222226;
+    --color-subtle: #333338;
+    --color-sidebar-fg: var(--color-muted);
+    --color-sidebar-muted: var(--color-subtle);
+  }
+  :root[data-platform='macos'].dark .menu-surface {
+    --color-muted: #d9d9de;
+    --color-subtle: #c3c3ca;
   }
 }
 

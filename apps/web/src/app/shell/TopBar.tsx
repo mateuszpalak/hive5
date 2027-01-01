@@ -5,7 +5,7 @@ import type { NavItem } from '@/module-api';
 import { openCommandPalette } from '@/lib/commands';
 import { detectMac, formatShortcut } from '@/lib/shortcuts';
 import { ModuleSlot } from '@/lib/slots';
-import { Button, cn } from '@/ui';
+import { Button, cn, Kbd } from '@/ui';
 import { registerTopBarSlot, TopBarButton } from '../top-bar-slots';
 import { shellMessages } from '../messages';
 import { isSectionView, useNoViews } from './nav';
@@ -77,11 +77,19 @@ function Breadcrumb({ item, collapsed }: { item: NavItem; collapsed: boolean }) 
 }
 
 function SearchButton() {
-  const label = shellMessages.t('sidebar.search');
   return (
-    <TopBarButton aria-label={label} title={`${label} (${formatShortcut('mod+k', IS_MAC)})`} onClick={() => openCommandPalette('search')}>
-      <Search />
-    </TopBarButton>
+    <button
+      type="button"
+      aria-label={shellMessages.t('sidebar.search')}
+      onClick={() => openCommandPalette('search')}
+      className="flex h-control-md shrink-0 items-center gap-2 rounded-sm border border-line bg-panel px-2 text-left text-sm text-muted transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none lg:w-60"
+    >
+      <Search className="size-3.5 shrink-0" aria-hidden />
+      <span className="hidden min-w-0 flex-1 truncate lg:inline">{shellMessages.t('topbar.search')}</span>
+      <span className="hidden lg:inline-flex">
+        <Kbd>{formatShortcut('mod+k', IS_MAC)}</Kbd>
+      </span>
+    </button>
   );
 }
 
@@ -97,12 +105,8 @@ export function TopBar({ item, collapsed, onTogglePanel }: { item: NavItem | nul
       <div ref={actionsRef} data-top-bar-slot="actions" className="flex shrink-0 items-center gap-1 empty:hidden" />
       <div data-top-bar-cluster="fixed" className="flex shrink-0 items-center gap-2.5">
         <ModuleSlot name="shell.topbar.before-search" props={{ variant: 'bar' }} />
-        {collapsed && (
-          <>
-            <SearchButton />
-            <ModuleSlot name="shell.topbar.end" props={{ variant: 'bar' }} />
-          </>
-        )}
+        <SearchButton />
+        {collapsed && <ModuleSlot name="shell.topbar.end" props={{ variant: 'bar' }} />}
       </div>
     </header>
   );

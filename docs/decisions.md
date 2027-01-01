@@ -5286,8 +5286,6 @@ PRs: `fix/plq-958-keep-automation-edits` (PLQ-958).
 <a id="d216"></a>
 ## D216 (2026-12-29) The "…" menu of a screen is in the top bar, left of the search
 
-Superseded in part by D236 (the search is in the menu; the "…" stays in the top bar).
-
 Context: PLQ-960. The "…" menus were at a different place on every screen, and the agent page and the workflow editor had many buttons beside them.
 
 Decision of the owner (2026-12-29), on a computer:
@@ -5659,7 +5657,7 @@ PRs: `feat/more-motion` (PLQ-991).
 
 Context: PLQ-992. The app had two columns of navigation, a line around almost everything and the same views both in the panel and on the page. The owner compared two mockups.
 
-Decision of the owner (2026-12-31); supersedes D223, and D113 and D216 in part:
+Decision of the owner (2026-12-31); supersedes D223, and D113 in part:
 
 - **One menu** in place of the rail with the section panel beside it.
 - **The system font on Apple devices** (San Francisco), Inter everywhere else.
@@ -5668,12 +5666,18 @@ Decision of the owner (2026-12-31); supersedes D223, and D113 and D216 in part:
 - **The limits stay at the bottom of the menu**, and when one is running out a warning also shows at the top.
 - The bees and the felt honey button (D232), amber only for what waits for a person, and the motion of D235 stay.
 
+Decision of the owner (2027-01-01), after a mockup of the menu with a slider for its transparency:
+
+- **The menu of the Mac app is more transparent**: 60 % of the window's blur shows through instead of 38 %. The text of the menu is stronger there, so it reads on any wallpaper.
+- **Automations are always visible in the menu**, not under "More".
+- **The search is at the right end of the top bar**, where it was before, not in the menu.
+
 Engineering choices for the owner to review in the pull request, not owner decisions:
 
-- Automations, Knowledge and Files are under "More". Marketplace, Help, Settings and the bell are icons at the bottom.
+- Knowledge and Files are under "More". The conversation filter is beside the project switcher. Marketplace, Help, Settings and the bell are icons at the bottom.
 - The views of a section are tabs on its page at every width; the boards are in the switcher of the board, the documents on the page of Knowledge, and the steps beside the diagram.
 - "Running out" means more than 80 % used, the same level that colours the meter.
-- With the menu collapsed the search and the bell are in the top bar and the status bar is at the bottom, so the limits are always visible.
+- With the menu collapsed the bell is in the top bar, right of the search, and the status bar is at the bottom, so the limits are always visible.
 - What waits for a person is a count on Home in the menu; agents at work and automatic decisions are not in the menu, only on Home and in the status bar.
 - A menu collapsed before this change starts open once, because it now hides all of the navigation.
 

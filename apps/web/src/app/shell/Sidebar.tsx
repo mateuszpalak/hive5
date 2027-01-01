@@ -3,6 +3,7 @@ import { useRouterState } from '@tanstack/react-router';
 import type { NavItem } from '@/module-api';
 import { cn } from '@/ui';
 import { shellMessages } from '../messages';
+import { SidebarFilters } from '../SidebarFilters';
 import { StatusBar } from '../status-bar/StatusBar';
 import { useLimitsOnBar } from '../status-bar/limits-on-bar';
 import { HomeApps } from './HomeApps';
@@ -34,10 +35,11 @@ export function Sidebar({ active, className, drawer = false }: { active: NavItem
   const inSettings = active?.to === SETTINGS_NAV_ITEM.to;
   return (
     <aside id={SIDEBAR_ID} aria-label={shellMessages.t('sidebar.panel')} className={cn('menu-surface flex h-full w-sidebar shrink-0 flex-col text-ink', className)}>
-      <div data-tauri-drag-region data-panel-top className="titlebar-pad flex h-topbar shrink-0 items-center px-2">
+      <div data-tauri-drag-region data-panel-top className="titlebar-pad flex h-topbar shrink-0 items-center gap-0.5 px-2">
         <div className="min-w-0 flex-1">
           <OrgProjectSwitcher />
         </div>
+        {!inSettings && <SidebarFilters />}
       </div>
       <div className="shrink-0 space-y-px px-2 empty:hidden">
         <ConnectionWarning />

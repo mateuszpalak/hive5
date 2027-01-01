@@ -110,8 +110,8 @@ describe('section sub-items', () => {
   it('splits the sections into rows, More and the headed groups, Agents before Chat (D236)', () => {
     const { rows, more, sections } = menuGroups(mainNavItems(allNavItems));
     const paths = (items: { to: string }[]) => items.map((i) => i.to);
-    expect(paths(rows)).toEqual(['/dashboard', '/tasks', '/review', '/workflows']);
-    expect(paths(more)).toEqual(['/automations', '/knowledge', '/files']);
+    expect(paths(rows)).toEqual(['/dashboard', '/tasks', '/review', '/workflows', '/automations']);
+    expect(paths(more)).toEqual(['/knowledge', '/files']);
     expect(paths(sections)).toEqual(['/agents', '/chat']);
   });
 

@@ -108,10 +108,9 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
 `w-sidebar`, `h-topbar`, `h-statusbar`):
 
 - **One menu** 244 px on `panel` (`shell/Sidebar.tsx`, D236; no line beside it). From the top: the app and the
-  project switcher, a warning when the connection is lost or a Claude limit is more than 80 % used
-  (`MenuWarnings.tsx`), then the scrolling part (`MainMenu.tsx`): Search (opens the command palette) with the
-  conversation filter beside it, the sections as rows (Home, Tasks, Review, Workflows), **More** (Automations,
-  Knowledge, Files; folded, remembered per person on the device, always open on one of its sections), and two
+  project switcher with the conversation filter beside it, a warning when the connection is lost or a Claude limit is more than 80 % used
+  (`MenuWarnings.tsx`), then the scrolling part (`MainMenu.tsx`): the sections as rows (Home, Tasks, Review,
+  Workflows, Automations), **More** (Knowledge, Files; folded, remembered per person on the device, always open on one of its sections), and two
   headed groups: Agents (the pinned ones and "All agents") and Chat (unread, channels, messages, People,
   Reminders). A module says where its section goes with `NavItem.menuPlacement`. The current section is on
   `selected` with `aria-current="page"`; a count (`useBadge`, up to 99+) is amber only for what waits for a
@@ -125,16 +124,17 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
   apps that can be connected (`HomeApps`, D233), then the account avatar (`UserMenu`), Marketplace, Help
   (Support, What's new, Keyboard shortcuts, First steps), Settings and the Inbox bell (`MenuFoot.tsx`).
 - **Collapsed** with ⌘\ / Ctrl+\ or the button at the left of the top bar (remembered per person on this device),
-  the menu is gone; then the top bar shows the search and the bell, and the status bar shows at the bottom.
+  the menu is gone; then the top bar also shows the bell, and the status bar shows at the bottom.
 - **In the Mac app** the menu lets the window's own blur through (`.menu-surface`, only with
   `data-platform='macos'` and without `prefers-reduced-transparency`); everywhere else it is flat `panel`.
+  The panel colour covers 40 % there, and `muted` and `subtle` are stronger inside the menu, so text reads on any wallpaper.
 - **Top bar** 48 px (`shell/TopBar.tsx`): the collapse button, a breadcrumb (visible on detail pages and
   when the menu is collapsed, otherwise screen-reader text, D174; section / view; a detail
   page names its item instead of the view with `useBreadcrumbTail`, e.g. Agents / Code Reviewer), the
   `center` slot (conversation tabs), the `shell.topbar.before-search` slot (the open live preview
   button, D199; the search and the bell keep their place when it appears), the `actions` slot right before it (the "…" menu
-  of the screen, D216) and, only while the menu is collapsed, a search icon and the `shell.topbar.end` slot (the
-  Inbox bell; in the menu it gets `variant: 'menu'`). No line under it. The Notice Island hangs under it.
+  of the screen, D216), the search field "Search or jump to…" (opens the command palette; an icon below `lg`) and, only
+  while the menu is collapsed, the `shell.topbar.end` slot (the Inbox bell; in the menu it gets `variant: 'menu'`). No line under it. The Notice Island hangs under it.
 - **Inspector** 280-400 px on `panel`, where a screen draws one (the task drawer): details of the
   selected item (D113, in part superseding D61).
 - **Status bar** 32 px, desktop only and only while the menu is collapsed (D236), 13 px `muted` on `panel` with a hairline above (D223): limits and

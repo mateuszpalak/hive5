@@ -225,13 +225,13 @@ describe('a limit that is running out (D236)', () => {
     LIMITS.used = 62;
   });
 
-  it('is said at the top of the menu, above Search, and leads to the AI accounts', () => {
+  it('is said at the top of the menu, above the sections, and leads to the AI accounts', () => {
     LIMITS.used = 91;
     const { container } = wrap(<Sidebar active={HOME} />);
     const warning = container.querySelector('[data-limit-warning]')!;
     expect(warning.textContent).toContain('91%');
     expect(warning.getAttribute('href')).toBe('/settings?tab=ai-accounts');
-    expect(warning.compareDocumentPosition(screen.getByRole('button', { name: 'Search and go' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(warning.compareDocumentPosition(screen.getByRole('link', { name: 'Home' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('is not shown while there is enough left', () => {

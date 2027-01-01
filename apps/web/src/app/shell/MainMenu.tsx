@@ -1,18 +1,14 @@
 import type { KeyboardEvent } from 'react';
 import { Link, useRouterState } from '@tanstack/react-router';
-import { ChevronRight, Ellipsis, Search } from 'lucide-react';
+import { ChevronRight, Ellipsis } from 'lucide-react';
 import type { NavItem, SidebarSection } from '@/module-api';
-import { openCommandPalette } from '@/lib/commands';
-import { detectMac, formatShortcut } from '@/lib/shortcuts';
-import { cn, Collapse, CountBadge, Kbd, SelectionMark } from '@/ui';
+import { cn, Collapse, CountBadge, SelectionMark } from '@/ui';
 import { shellMessages } from '../messages';
 import { useSidebarFilter } from '../sidebar-filter';
-import { SidebarFilters } from '../SidebarFilters';
 import { SIDEBAR_ROW, MenuViews } from './menu-views';
 import { mainNavItems, menuGroups, sectionBlocks, useNavItems, useNoViews } from './nav';
 import { usePanelGroups } from './panel-groups';
 
-const IS_MAC = detectMac();
 const NONE_OPEN: readonly string[] = [];
 const MORE_GROUP = 'main.more';
 const MORE_LIST_ID = 'menu-more';
@@ -144,27 +140,6 @@ function MenuSection({ item, active }: { item: NavItem; active: NavItem | null }
   );
 }
 
-function SearchRow() {
-  return (
-    <div className="flex items-center gap-0.5">
-      <button
-        type="button"
-        data-nav-item
-        aria-label={shellMessages.t('sidebar.search')}
-        onClick={() => openCommandPalette('search')}
-        className={cn(SIDEBAR_ROW, 'min-w-0 flex-1 text-muted hover:bg-selected hover:text-ink')}
-      >
-        <Search className="size-4 shrink-0" strokeWidth={1.8} aria-hidden />
-        <span className="min-w-0 flex-1 truncate">{shellMessages.t('nav.search')}</span>
-        <span className="pointer-coarse:hidden">
-          <Kbd>{formatShortcut('mod+k', IS_MAC)}</Kbd>
-        </span>
-      </button>
-      <SidebarFilters />
-    </div>
-  );
-}
-
 function onMenuKeyDown(e: KeyboardEvent<HTMLElement>) {
   if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
   const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[data-nav-item]')).filter((el) => !el.closest('[inert]'));
@@ -180,7 +155,6 @@ export function MainMenu({ active }: { active: NavItem | null }) {
   return (
     <nav aria-label={shellMessages.t('sidebar.sections')} onKeyDown={onMenuKeyDown} className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-2 pt-1 pb-3 scrollbar-thin">
       <div className="space-y-px">
-        <SearchRow />
         <Entries items={rows} active={active} />
         <MoreEntries items={more} active={active} />
       </div>
