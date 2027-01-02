@@ -88,11 +88,14 @@ export default defineWebModule({
       badgeLabel: (count) => agentCountMessages.t('agentsWaiting', { count }),
       useViews: useAgentsViews,
       panelAction: NewAgentAction,
-      pageHasPanelAction: true,
+      menuPlacement: 'section',
+      get menuLabel() {
+        return t('sidebar.allAgents');
+      },
     },
   ],
   sidebarSections: [
-    { id: 'agents.review-queue', nav: '/review', order: 10, component: ReviewQueueSection },
+    { id: 'agents.review-queue', nav: '/review', order: 10, component: ReviewQueueSection, show: 'detail' },
     { id: 'agents.sessions', nav: '/agents', order: 10, component: AgentSessionsSection },
   ],
   settingsSections: [

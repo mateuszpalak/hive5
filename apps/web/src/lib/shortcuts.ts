@@ -16,6 +16,7 @@ export const SHELL_SHORTCUTS = [
   { id: 'next-waiting', keys: 'mod+j', group: 'navigation' },
   { id: 'mark-read', keys: 'escape', group: 'chat' },
   { id: 'toggle-sidebar', keys: 'mod+\\', group: 'navigation' },
+  { id: 'settings', keys: 'mod+,', group: 'general' },
   { id: 'help', keys: 'mod+/', group: 'general' },
 ] as const satisfies readonly ShortcutDef[];
 

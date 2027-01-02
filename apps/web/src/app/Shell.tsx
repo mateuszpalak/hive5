@@ -15,14 +15,14 @@ import { moduleBackgrounds } from './modules';
 import { ModuleRouteGate } from './ModuleOffPage';
 import { useSession } from './session';
 import { shellMessages } from './messages';
-import { activeNavItem, HOME_PATH, useNavItems } from './shell/nav';
+import { activeNavItem, useNavItems } from './shell/nav';
 import { usePanelCollapsed } from './shell/layout';
 import { usePhoneChromeHidden } from './shell/phone-chrome';
 import { useSectionEntrance } from './shell/section-entrance';
 import { CompactChrome } from './shell/compact-chrome';
 import { useGuideWindowChrome } from './shell/guide-window';
-import { Rail } from './shell/Rail';
-import { SectionPanel } from './shell/SectionPanel';
+import { Sidebar } from './shell/Sidebar';
+import { useRememberPlace } from './shell/SettingsMenu';
 import { PhoneTopBar, TopBar } from './shell/TopBar';
 import { BottomNav } from './shell/BottomNav';
 import { CommandPaletteHost } from './CommandPalette';
@@ -122,14 +122,13 @@ function FullShell() {
   useEffect(() => setDrawer(false), [pathname]);
   const navItems = useNavItems();
   const active = activeNavItem(pathname, navItems);
-  const drawerItem = active ?? navItems.find((i) => i.to === HOME_PATH) ?? null;
+  useRememberPlace(active);
   const [collapsed, toggleCollapsed] = usePanelCollapsed();
-  const panelHidden = collapsed || !active;
   const ownPhoneHeader = usePhoneChromeHidden();
   const mainRef = useSectionEntrance(pathname);
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-bg text-ink">
+    <div className="shell-frame flex h-full flex-col overflow-hidden bg-bg text-ink">
       <a
         href="#main"
         onClick={(e) => {
@@ -141,27 +140,24 @@ function FullShell() {
         {shellMessages.t('shell.skip')}
       </a>
       <div className="flex min-h-0 flex-1">
-        <div className="hidden h-full md:flex">
-          <Rail active={active} />
-        </div>
         <div
-          inert={panelHidden}
-          data-panel-collapsed={panelHidden || undefined}
+          inert={collapsed}
+          data-panel-collapsed={collapsed || undefined}
           className={cn(
-            'hidden h-full shrink-0 overflow-hidden border-line transition-[width] duration-(--motion-layout) ease-layout motion-reduce:transition-none md:block',
-            panelHidden ? 'w-0' : 'w-section-panel border-r',
+            'hidden h-full shrink-0 justify-end overflow-hidden transition-[width] duration-(--motion-layout) ease-layout motion-reduce:transition-none md:flex',
+            collapsed ? 'w-0' : 'w-sidebar',
           )}
         >
-          {active && <SectionPanel item={active} />}
+          <Sidebar active={active} />
         </div>
-        {drawerPresence.mounted && drawerItem && (
+        {drawerPresence.mounted && (
           <div ref={drawerPresence.ref} inert={!drawer} className="fixed inset-0 z-40 md:hidden">
             <div data-state={drawerPresence.state} className="absolute inset-0 motion-fade bg-black/55" onClick={() => setDrawer(false)} />
-            <SectionPanel item={drawerItem} drawer className="relative z-10 motion-drawer-left border-r border-line shadow-pop safe-area-pad" />
+            <Sidebar active={active} drawer className="relative z-10 motion-drawer-left shadow-pop safe-area-pad" />
           </div>
         )}
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-bg">
-          <TopBar item={active} collapsed={panelHidden} onTogglePanel={toggleCollapsed} />
+          <TopBar item={active} collapsed={collapsed} onTogglePanel={toggleCollapsed} />
           {!ownPhoneHeader && <PhoneTopBar item={active} onOpenPanel={() => setDrawer(true)} />}
           <ServerContractBanner />
           <ConnectionBanner />
@@ -175,7 +171,7 @@ function FullShell() {
           {!ownPhoneHeader && <BottomNav />}
         </div>
       </div>
-      <StatusBar />
+      {collapsed && <StatusBar />}
       <NotificationBridge />
       <NoticeIsland />
       <SoundBridge />

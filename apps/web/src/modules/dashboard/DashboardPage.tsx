@@ -94,7 +94,7 @@ export function DashboardPage() {
       </Dialog>
       <NavTabs<DashboardTab>
         label={t('nav')}
-        className="md:hidden"
+        className="max-w-[60rem] pt-2"
         value={tab}
         items={[
           { id: 'overview', label: t('view.overview'), icon: <LayoutDashboard />, to: '/dashboard' },

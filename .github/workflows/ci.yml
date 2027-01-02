@@ -42,7 +42,7 @@ jobs:
       - name: shellcheck (installers, release scripts)
         run: |
           shellcheck -s sh apps/landing/public/install.sh apps/landing/public/runner.sh apps/landing/public/server.sh
-          shellcheck packaging/core/release.sh packaging/core/host-data.sh packaging/core/test-runner-sh.sh
+          shellcheck packaging/core/release.sh packaging/core/host-data.sh packaging/core/test-runner-sh.sh packaging/core/create-signing-key.sh
 
   node:
     name: typecheck, build

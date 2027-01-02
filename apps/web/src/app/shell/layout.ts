@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { useSession } from '../session';
 
-const KEY = 'hive.sidebar.collapsed';
+const KEY = 'hive.menu.collapsed';
 const cache = new Map<string, boolean>();
 const listeners = new Set<() => void>();
 
@@ -51,5 +51,5 @@ export function resetPanelCollapsedCache(): void {
   cache.clear();
 }
 
-export const SECTION_PANEL_ID = 'section-panel';
+export const SIDEBAR_ID = 'sidebar';
 export const PANEL_TOGGLE_SHORTCUT = 'mod+\\';

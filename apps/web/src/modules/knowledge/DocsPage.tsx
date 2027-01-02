@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import type { KnowledgeDocType, KnowledgeScope } from '@hive/contracts';
 import { Code2, Library, ListFilter, Plus, Search } from 'lucide-react';
-import { formatDateTime, usePanelCollapsed, useSession } from '@/shell';
-import { Button, cn, Dialog, EmptyState, ListEmpty, ListGroup, ListRow, ListTile, SectionToolbar, Spinner } from '@/ui';
+import { formatDateTime, useSession } from '@/shell';
+import { Button, Dialog, EmptyState, ListEmpty, ListGroup, ListRow, ListTile, SectionToolbar, Spinner } from '@/ui';
 import { useCodeIndex, useCodeSearch, useDocs, useSearch, useTree } from './api';
 import { CodeHitRow } from './code';
 import { Highlight, KNOWLEDGE_WIDTH, KnowledgeHeader, useScopeLabel, useSearchParams } from './components';
@@ -21,7 +21,6 @@ export function DocsPage() {
   const navigate = useNavigate();
   const [query, setQuery] = useState(filters.q ?? '');
   const [treeOpen, setTreeOpen] = useState(false);
-  const [panelCollapsed] = usePanelCollapsed();
 
   const setFilters = (next: DocFilters, replace = false) => void navigate({ to: '/knowledge', search: clean(next) as never, replace });
 
@@ -66,9 +65,7 @@ export function DocsPage() {
       <SectionToolbar
         width={KNOWLEDGE_WIDTH}
         search={{ value: query, onChange: setQuery, placeholder: t('searchKnowledgePlaceholder'), label: t('searchKnowledge'), hint: t('searchKnowledgeWordsOrA'), className: 'sm:max-w-none' }}
-        actions={
-          <Button variant="outline" size="icon" className={cn(!panelCollapsed && 'md:hidden')} icon={<ListFilter className="size-4" />} onClick={() => setTreeOpen(true)} aria-label={t('filters')} />
-        }
+        actions={<Button variant="outline" size="icon" icon={<ListFilter className="size-4" />} onClick={() => setTreeOpen(true)} aria-label={t('filters')} />}
         below={<ActiveFilters filters={filters} onChange={setFilters} />}
       />
       <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1">

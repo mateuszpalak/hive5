@@ -28,6 +28,7 @@ interface DeviceRow {
   myDevice: boolean;
   integrations: unknown;
   sandbox: unknown;
+  automaticUpdates: boolean;
 }
 
 export interface StoredProviderLogin {
@@ -53,11 +54,11 @@ export function toIntegrations(raw: unknown): Required<DeviceIntegrationSettings
 }
 
 const SELECT = `
-  SELECT d.id, d.org_id, d.owner_id, u.name AS owner_name, d.name, d.os, d.runner_version, d.created_at, d.last_seen_at, d.revoked_at, d.my_device, d.integrations, d.sandbox,
+  SELECT d.id, d.org_id, d.owner_id, u.name AS owner_name, d.name, d.os, d.runner_version, d.created_at, d.last_seen_at, d.revoked_at, d.my_device, d.integrations, d.sandbox, d.automatic_updates,
          coalesce((SELECT array_agg(s.user_id ORDER BY s.created_at) FROM runner_device_shares s WHERE s.device_id = d.id), '{}') AS shared_with
   FROM runner_devices d JOIN users u ON u.id = d.owner_id`;
 
-export function toDevice(row: DeviceRow, online: boolean): Device {
+export function toDevice(row: DeviceRow, online: boolean): Device & { automaticUpdates: boolean } {
   const integrations = toIntegrations(row.integrations);
   return {
     id: row.id,
@@ -76,10 +77,11 @@ export function toDevice(row: DeviceRow, online: boolean): Device {
     integrations,
     herdr: integrations.herdr,
     sandbox: toSandbox(row.sandbox),
+    automaticUpdates: row.automaticUpdates,
   };
 }
 
-export type DeviceRecord = Omit<Device, 'online'>;
+export type DeviceRecord = Omit<Device, 'online' | 'update'> & { automaticUpdates: boolean };
 
 export class DevicesRepo {
   readonly #db: Queryable;
@@ -156,6 +158,16 @@ export class DevicesRepo {
 
   async setMyDevice(id: Id, myDevice: boolean): Promise<void> {
     await this.#db`UPDATE runner_devices SET my_device = ${myDevice} WHERE id = ${id}`;
+  }
+
+  async setAutomaticUpdates(id: Id, automatic: boolean): Promise<void> {
+    await this.#db`UPDATE runner_devices SET automatic_updates = ${automatic} WHERE id = ${id}`;
+  }
+
+  async withAutomaticUpdates(ids: Id[]): Promise<DeviceRecord[]> {
+    if (!ids.length) return [];
+    const rows = await this.#db.unsafe<DeviceRow[]>(`${SELECT} WHERE d.id = ANY($1::uuid[]) AND d.automatic_updates AND d.revoked_at IS NULL`, [ids]);
+    return rows.map((r) => toDevice(r, false));
   }
 
   async setSandbox(id: Id, settings: DeviceSandboxSettings): Promise<void> {

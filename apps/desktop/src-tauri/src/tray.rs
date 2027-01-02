@@ -1,10 +1,12 @@
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::i18n::{ShellLocale, Strings};
 
 const TRAY_ID: &str = "main";
+const SETTINGS_ITEM_ID: &str = "settings";
+const OPEN_SETTINGS_EVENT: &str = "menu://settings";
 
 fn shell_strings(app: &AppHandle) -> &'static Strings {
     app.state::<ShellLocale>().strings()
@@ -25,6 +27,10 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" => crate::show_main_window(app),
             "quit" => app.exit(0),
+            SETTINGS_ITEM_ID => {
+                crate::show_main_window(app);
+                let _ = app.emit(OPEN_SETTINGS_EVENT, ());
+            }
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -85,6 +91,8 @@ pub fn app_menu(app: &AppHandle, s: &Strings) -> tauri::Result<Menu<tauri::Wry>>
         true,
         &[
             &PredefinedMenuItem::about(app, Some(s.menu_about), Some(about))?,
+            &sep()?,
+            &MenuItem::with_id(app, SETTINGS_ITEM_ID, s.menu_settings, true, Some("Cmd+,"))?,
             &sep()?,
             &PredefinedMenuItem::services(app, Some(s.menu_services))?,
             &sep()?,

@@ -31,7 +31,7 @@ export function KnowledgeHeader({ section, title, description, actions }: { sect
   return (
     <div className="shrink-0">
       <PageHeader width={KNOWLEDGE_WIDTH} title={title ?? tr('knowledge')} description={description} actions={actions} />
-      <NavTabs<KnowledgeSection> width={KNOWLEDGE_WIDTH} label={tr('knowledge')} value={section} items={items} className="md:hidden" />
+      <NavTabs<KnowledgeSection> width={KNOWLEDGE_WIDTH} label={tr('knowledge')} value={section} items={items} />
     </div>
   );
 }

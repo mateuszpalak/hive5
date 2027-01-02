@@ -1,26 +1,8 @@
-import { useMemo } from 'react';
-import { useNavigate, useRouterState } from '@tanstack/react-router';
+import { useNavigate } from '@tanstack/react-router';
 import { SidebarAddButton } from '@/shell';
-import { useTree } from './api';
-import { useSearchParams } from './components';
-import { clean, DocTree, parseFilters } from './tree';
-import type { DocFilters } from './types';
 import { knowledgeMessages } from './messages';
-
-const { t } = knowledgeMessages;
-
-const NO_FILTERS: DocFilters = {};
 
 export function NewDocumentAction() {
   const navigate = useNavigate();
-  return <SidebarAddButton label={t('newDocument')} onClick={() => void navigate({ to: '/knowledge/new' })} />;
-}
-
-export function KnowledgeTreeBlock() {
-  const onDocs = useRouterState({ select: (s) => s.location.pathname === '/knowledge' });
-  const params = useSearchParams();
-  const filters = useMemo(() => (onDocs ? parseFilters(params) : NO_FILTERS), [onDocs, params]);
-  const tree = useTree();
-  const navigate = useNavigate();
-  return <DocTree counts={tree.data ?? []} filters={filters} current={onDocs} onSelect={(f) => void navigate({ to: '/knowledge', search: clean({ ...f, q: filters.q }) as never })} />;
+  return <SidebarAddButton label={knowledgeMessages.t('newDocument')} onClick={() => void navigate({ to: '/knowledge/new' })} />;
 }

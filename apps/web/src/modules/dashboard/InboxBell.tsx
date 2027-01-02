@@ -49,6 +49,12 @@ export function InboxBell({ variant }: ShellTopBarSlotProps) {
   return <BellButton variant={variant} />;
 }
 
+const PANEL_PLACE: Readonly<Record<ShellTopBarSlotProps['variant'], string>> = {
+  bar: 'absolute top-full right-0 mt-1 w-96',
+  menu: 'fixed bottom-12 left-2 w-96',
+  mobile: 'fixed inset-x-2 top-14',
+};
+
 function BellButton({ variant }: ShellTopBarSlotProps) {
   const { project } = useSession();
   const [open, setOpen] = useState(false);
@@ -80,7 +86,7 @@ function BellButton({ variant }: ShellTopBarSlotProps) {
 
   return (
     <div ref={root} className="relative">
-      {variant === 'bar' ? (
+      {variant !== 'mobile' ? (
         <TopBarButton aria-label={label} title={label} aria-expanded={open} aria-controls={panelId} active={open} onClick={toggle}>
           {icon}
         </TopBarButton>
@@ -97,10 +103,7 @@ function BellButton({ variant }: ShellTopBarSlotProps) {
           aria-label={t('title')}
           data-state={presence.state}
           inert={!open}
-          className={cn(
-            'motion-drop z-50 flex max-h-[min(32rem,calc(100dvh-5rem))] flex-col overflow-hidden rounded-xl border border-border bg-surface text-fg shadow-pop',
-            variant === 'bar' ? 'absolute top-full right-0 mt-1 w-96' : 'fixed inset-x-2 top-14',
-          )}
+          className={cn('motion-drop z-50 flex max-h-[min(32rem,calc(100dvh-5rem))] flex-col overflow-hidden rounded-xl border border-border bg-surface text-fg shadow-pop', PANEL_PLACE[variant])}
         >
           {open && <BellPanel onClose={() => setOpen(false)} />}
         </div>

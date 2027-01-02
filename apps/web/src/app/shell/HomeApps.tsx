@@ -9,7 +9,7 @@ import { shellMessages } from '../messages';
 import { useSession } from '../session';
 import { INTEGRATIONS_TAB, integrationStatesKey, useIntegrationApps, type IntegrationApp } from '../use-integration-states';
 
-const MAX_LOGOS = 5;
+const MAX_LOGOS = 3;
 
 function AppLogos({ apps }: { apps: readonly IntegrationApp[] }) {
   const Logo = slotEntries('catalog.icon')[0]?.component;

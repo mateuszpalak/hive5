@@ -3474,6 +3474,8 @@ follows in code and product), **links**.
 <a id="d113"></a>
 ## D113 (2026-12-14) Design v2: the Hive5 design system, Inter and JetBrains Mono, cool neutrals, the geometric agent bee and a rail plus section panel shell
 
+Superseded in part by D236 (the rail and the section panel, the font on Apple devices).
+
 - **Context:** PLQ-694. The owner made a design system for Hive5 v2 (tokens, components, example
   screens: a quiet, dense working tool with near-black or white planes, hairlines, Inter and JetBrains
   Mono, honey and bees as the only warmth) and chose, on 2026-12-14, how it replaces the earlier
@@ -5381,6 +5383,8 @@ PRs: `fix/plq-969-swarm-mark` (PLQ-969).
 <a id="d223"></a>
 ## D223 (2026-12-29) The rail shows names, and the status bar is calmer
 
+Superseded by D236 (one menu; the status bar shows only while the menu is collapsed).
+
 Context: PLQ-972, the first part of the calmer look (PLQ-970). The owner asked for a friendlier, more intuitive and modern interface and accepted a mockup of the screens. The rail had icons without names, and the status bar was small technical text.
 
 Decision of the owner (2026-12-29), changes D113 for these two parts:
@@ -5647,3 +5651,75 @@ Fixed on the way: a dropped card flew back to its old column before it showed in
 Consequences: web only, no new dependency (`motion`, D173). Rules in `docs/DESIGN.md`, "Motion".
 
 PRs: `feat/more-motion` (PLQ-991).
+
+<a id="d236"></a>
+## D236 (2026-12-31) One menu instead of the rail and the section panel
+
+Context: PLQ-992. The app had two columns of navigation, a line around almost everything and the same views both in the panel and on the page. The owner compared two mockups.
+
+Decision of the owner (2026-12-31); supersedes D223, and D113 in part:
+
+- **One menu** in place of the rail with the section panel beside it.
+- **The system font on Apple devices** (San Francisco), Inter everywhere else.
+- **A slightly translucent menu, only in the Mac app.**
+- **Settings are also in the application menu of the Mac app and open with ⌘,** (Ctrl+, elsewhere).
+- **The limits stay at the bottom of the menu**, and when one is running out a warning also shows at the top.
+- The bees and the felt honey button (D232), amber only for what waits for a person, and the motion of D235 stay.
+
+Decision of the owner (2027-01-01), after a mockup of the menu with a slider for its transparency:
+
+- **The menu of the Mac app is more transparent**: 60 % of the window's blur shows through instead of 38 %. The text of the menu is stronger there, so it reads on any wallpaper.
+- **Automations are always visible in the menu**, not under "More".
+- **The search is at the right end of the top bar**, where it was before, not in the menu.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- Knowledge and Files are under "More". The conversation filter is beside the project switcher. Marketplace, Help, Settings and the bell are icons at the bottom.
+- The views of a section are tabs on its page at every width; the boards are in the switcher of the board, the documents on the page of Knowledge, and the steps beside the diagram.
+- "Running out" means more than 80 % used, the same level that colours the meter.
+- With the menu collapsed the bell is in the top bar, right of the search, and the status bar is at the bottom, so the limits are always visible.
+- What waits for a person is a count on Home in the menu; agents at work and automatic decisions are not in the menu, only on Home and in the status bar.
+- A menu collapsed before this change starts open once, because it now hides all of the navigation.
+
+Consequences: web, and one item in the menu of the desktop app. The translucent menu and the item need a new version of the Mac app. Lists, the board and the chat get their calmer look later (PLQ-993, PLQ-994).
+
+PRs: `feat/plq-992-one-menu` (PLQ-992).
+
+<a id="d237"></a>
+## D237 (2026-12-31) A runner on a server is updated from the app, with signed releases
+
+Context: PLQ-995. A runner on a VPS had to be updated by hand on every machine, because it runs without root and cannot replace its own program.
+
+Decision of the owner (2026-12-31): the app gets an **Update** button for such a runner, releases of hive5-core are signed, and a runner can update by itself when nothing runs, off by default.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **A small root helper on the machine does one thing**: install the newest official release. A request carries no data, so neither the server nor an agent can choose a file, an address or a version.
+- **The update waits for the agents**, and new runs wait in the queue until it ends.
+- **The previous version comes back** when the new one does not connect within two minutes.
+- **The owner of the device updates it**, admins do not (like its other settings).
+- **The signing key belongs to the owner** and stays off GitHub (D168). Without a public key in `runner.sh` the helper is not installed.
+
+Consequences: migration 847 (`runner_devices.automatic_updates`), runner feature `self_update`. A runner installed before this needs one more manual run of the installer. Updating the Hive5 server itself from the app stays out.
+
+PRs: `feat/plq-995-runner-update` (PLQ-995).
+
+<a id="d238"></a>
+## D238 (2026-12-31) The steps of an agent open, its status line moves, and decided rows fold away
+
+Context: PLQ-996. The run page showed that an agent ran a command, but its output was only in the raw log. The owner saw a mockup with three changes.
+
+Decision of the owner (2026-12-31): all three, one pull request each, the steps first.
+
+- **A step opens** to what the agent sent and what came back, with copy and "Show all"; a failed step is open from the start (PLQ-997).
+- **One live status line** changes with the work and ends as the result and the time (PLQ-998).
+- **A decided row** in "Needs you" confirms the decision and folds away (PLQ-999). Workflow gates are still decided only on their run page (D17).
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- The chat work block and the run page use the same view of a tool call.
+- A command, a file path, a replaced text and a written file are shown in readable form; any other input stays as JSON. The raw log keeps everything as it was sent.
+
+Consequences: web only, no new dependency. Rules in `docs/DESIGN.md`, "Run pages".
+
+PRs: `feat/plq-996-steps-that-open` (PLQ-997), `feat/plq-998-live-status-line` (PLQ-998).

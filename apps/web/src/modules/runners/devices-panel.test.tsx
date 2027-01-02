@@ -28,6 +28,7 @@ vi.mock('./api', () => ({
   useDevices: () => ({ isLoading: false, data: devices }),
   useRegisterDevice: () => ({}),
   useRevokeDevice: () => ({}),
+  useRequestDeviceUpdate: () => ({ mutate: () => undefined, isPending: false }),
 }));
 vi.mock('./AddVpsDialog', async () => {
   const { AddServerButton } = await vi.importActual<typeof import('./AddVpsDialog')>('./AddVpsDialog');

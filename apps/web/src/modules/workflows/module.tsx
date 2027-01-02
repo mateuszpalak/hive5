@@ -114,10 +114,9 @@ export default defineWebModule({
       badgeLabel: (count) => workflowsPanelMessages.t('gatesWaiting', { count }),
       useViews: useWorkflowsViews,
       panelAction: NewWorkflowAction,
-      pageHasPanelAction: true,
     },
   ],
-  sidebarSections: [{ id: 'workflows.panel', nav: '/workflows', order: 10, component: WorkflowsPanelBlock }],
+  sidebarSections: [{ id: 'workflows.recent-runs', nav: '/workflows', order: 10, component: WorkflowsPanelBlock, show: 'detail' }],
   settingsSections: [
     {
       id: 'workflows-gate-rules',

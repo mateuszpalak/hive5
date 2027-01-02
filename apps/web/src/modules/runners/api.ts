@@ -209,6 +209,22 @@ export function useSetDeviceMaxRuns() {
   });
 }
 
+export function useRequestDeviceUpdate() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (input: { id: string; cancel: boolean }) => api.post(`/api/runners/devices/${input.id}/update`, { cancel: input.cancel }, deviceResponseSchema),
+    onSettled: () => invalidate(),
+  });
+}
+
+export function useSetAutomaticUpdates() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (input: { id: string; automaticUpdates: boolean }) => api.patch(`/api/runners/devices/${input.id}`, { automaticUpdates: input.automaticUpdates }, deviceResponseSchema),
+    onSuccess: () => invalidate(),
+  });
+}
+
 export function useSetDeviceSandbox() {
   const invalidate = useInvalidate();
   return useMutation({

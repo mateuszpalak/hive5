@@ -13,6 +13,7 @@ import { allTasksMessages } from './all-tasks.messages';
 import { tasksMessages } from './messages';
 import { clearNewTaskRequest, useNewTaskRequest } from './new-task';
 import { TaskCard } from './TaskCard';
+import { TaskViewTabs } from './TaskViewTabs';
 import { TaskDrawerHost } from './TaskDrawerHost';
 import { FilterBar } from './TasksToolbar';
 import type { BoardResponse } from './types';
@@ -84,7 +85,8 @@ export function AllTasks() {
   return (
     <div className="relative flex h-full min-h-0 w-full">
       <div className="flex min-w-0 flex-1 flex-col">
-        <PageHeader title={title} actions={newTask} />
+        <PageHeader title={tr('nav')} width="full" actions={newTask} />
+        <TaskViewTabs search={search} />
         <FilterBar filters={filters} onChange={setFilters} source={source} onSource={setSource} labels={labels} linearProjects={linearProjects} shown={shownTotal} total={tasks.length} />
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-10 sm:px-6">
           {loading && loaded.length === 0 ? (
