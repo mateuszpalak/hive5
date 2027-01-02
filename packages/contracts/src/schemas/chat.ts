@@ -51,6 +51,7 @@ export interface ChatDirectoryAgent {
   status: string;
   skills?: string[];
   statusLine?: AgentStatusLine | null;
+  createdAt?: IsoDate | null;
 }
 
 export interface ChatDirectory {
@@ -80,6 +81,7 @@ const directoryAgentSchema = conforms<ChatDirectoryAgent>()(
     status: z.string().max(200),
     skills: z.array(z.string().max(200)).optional(),
     statusLine: droppable(statusLineSchema.nullable()),
+    createdAt: nullableDate.optional(),
   }),
 );
 

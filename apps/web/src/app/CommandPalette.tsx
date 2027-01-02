@@ -283,7 +283,7 @@ function PaletteRow({ item, value, onSelect }: { item: PaletteItem; value: strin
       )}
     >
       {item.avatar ? (
-        <Avatar name={item.avatar.name} src={item.avatar.src} kind={item.avatar.kind} size="xs" className="size-6" />
+        <Avatar name={item.avatar.name} src={item.avatar.src} slug={item.avatar.slug ?? null} kind={item.avatar.kind} size="xs" className="size-6" />
       ) : (
         <span className="grid size-6 shrink-0 place-items-center rounded-sm bg-raised text-muted [&>svg]:size-3.5" aria-hidden>
           {Icon ? <Icon /> : null}
@@ -304,7 +304,7 @@ function suggestionItem(sg: ChipSuggestion, pick: () => void): PaletteItem {
   const base = { key: `filter:${sg.key}`, kind: 'command' as const, label: sg.label, group: shellMessages.t('palette.filters'), run: () => (pick(), 'keep-open' as const) };
   if (sg.type === 'operator') return { ...base, hint: sg.hint, icon: SlidersHorizontal };
   const c = sg.chip;
-  const avatar = sg.avatar ? { avatar: { name: sg.avatar.name, src: sg.avatar.src, kind: sg.avatar.kind } } : {};
+  const avatar = sg.avatar ? { avatar: { name: sg.avatar.name, src: sg.avatar.src, kind: sg.avatar.kind, slug: sg.avatar.slug ?? null } } : {};
   const icon = c.op === 'has' ? HAS_ICON[c.value] : c.op === 'is' ? IS_ICON[c.value] : c.op === 'in' ? Hash : CalendarDays;
   return { ...base, ...(sg.hint ? { hint: sg.hint } : {}), ...avatar, icon };
 }

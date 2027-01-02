@@ -1,20 +1,20 @@
 import { useMemo, useRef, type KeyboardEvent } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Ellipsis, MessageSquare, Pin } from 'lucide-react';
-import type { AgentStatus, Id } from '@hive/contracts';
+import type { Id } from '@hive/contracts';
 import { pinAgentMenuItem, SidebarHeading, useAgentList, usePinnedAgents, useSession, type PinnedAgentsApi } from '@/shell';
-import { Avatar, CountBadge, Menu, STATUS_LABEL, cn } from '@/ui';
+import { Avatar, Menu, STATUS_LABEL, cn } from '@/ui';
 import { dmPeer } from './format';
 import { useDirectory } from './hooks';
 import { useOpenDm } from './dm';
 import type { ChannelSummary, DirectoryAgent } from './types';
+import { RowHintMark, hintText, rowHint } from './row-hint';
+import { RowBadge } from './sidebar-rows';
 import { chatSidebarMessages } from './sidebar.messages';
 
 const { t } = chatSidebarMessages;
 
 export const RECENT_AGENTS = 6;
-
-const LIVE_STATUSES: readonly AgentStatus[] = ['working', 'blocked'];
 
 export interface AgentTile {
   agent: DirectoryAgent;
@@ -61,12 +61,13 @@ function recentAgents(byId: ReadonlyMap<Id, DirectoryAgent>, dmOf: ReadonlyMap<I
     .flatMap(([id]) => byId.get(id) ?? []);
 }
 
-export function tileLabel(agent: DirectoryAgent, unread: number, mentions: number, pinned = false): string {
+export function tileLabel(agent: DirectoryAgent, unread: number, mentions: number, pinned = false, hint: string | null = null): string {
   const parts = [agent.name];
   if (pinned) parts.push(t('tile.pinned'));
   if (agent.status === 'working' || agent.status === 'blocked') parts.push(STATUS_LABEL[agent.status].toLowerCase());
   if (mentions > 0) parts.push(t('tile.mentions', { count: mentions }));
   else if (unread > 0) parts.push(t('tile.unread', { count: unread }));
+  else if (hint && !parts.includes(hint)) parts.push(hint);
   return parts.join(', ');
 }
 
@@ -80,17 +81,14 @@ function onListKeyDown(e: KeyboardEvent<HTMLElement>) {
   rows[Math.min(rows.length - 1, Math.max(0, next))]?.focus();
 }
 
-function StateWord({ agent }: { agent: DirectoryAgent }) {
-  if (agent.status !== 'working' && agent.status !== 'blocked') return null;
-  return <span className={cn('shrink-0 text-xs', agent.status === 'blocked' ? 'text-on-waiting' : 'text-muted')}>{t(agent.status === 'blocked' ? 'state.waiting' : 'state.working')}</span>;
-}
-
 function Row({ tile, active, pins, onOpen }: { tile: AgentTile; active: boolean; pins: PinnedAgentsApi; onOpen: () => void }) {
   const { agent, dm, pinned } = tile;
-  const live = LIVE_STATUSES.find((st) => st === agent.status);
   const menuButton = useRef<HTMLButtonElement | null>(null);
   const unread = dm && !active ? Math.max(dm.unread, dm.mentions) : 0;
   const mentions = dm && !active ? dm.mentions : 0;
+  const hint = rowHint(agent, dm?.lastMessageAt);
+  const calmHint = hint?.kind === 'new' || hint?.kind === 'time' ? hintText(hint) : null;
+  const countInstead = unread > 0 && hint?.kind !== 'waiting';
   const menu = [{ label: t('open'), icon: <MessageSquare />, onSelect: onOpen }, pinAgentMenuItem(pins, agent.id)];
   return (
     <li
@@ -103,7 +101,7 @@ function Row({ tile, active, pins, onOpen }: { tile: AgentTile; active: boolean;
       <button
         type="button"
         data-pinned-tile
-        aria-label={tileLabel(agent, unread, mentions, pinned)}
+        aria-label={tileLabel(agent, unread, mentions, pinned, calmHint)}
         aria-current={active ? 'page' : undefined}
         onClick={onOpen}
         onKeyDown={(e) => {
@@ -113,19 +111,18 @@ function Row({ tile, active, pins, onOpen }: { tile: AgentTile; active: boolean;
           }
         }}
         className={cn(
-          'flex min-h-[30px] w-full items-center gap-2 rounded-sm px-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:min-h-touch',
+          'flex min-h-8 w-full items-center gap-2 rounded-sm px-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:min-h-touch',
           active ? 'bg-selected text-ink' : 'hover:bg-selected',
         )}
       >
-        <Avatar name={agent.name} src={agent.avatar} slug={agent.slug} kind="agent" size="xs" {...(live ? { status: live } : {})} />
+        <Avatar name={agent.name} src={agent.avatar} slug={agent.slug} kind="agent" size="sm" still {...(countInstead && agent.status === 'working' ? { status: 'working' as const } : {})} />
         <span aria-hidden className={cn('min-w-0 flex-1 truncate', active || unread > 0 ? 'font-medium text-ink' : 'text-muted')}>
           {agent.name}
         </span>
         {pinned && <Pin aria-hidden data-pinned-mark className="size-3 shrink-0 -rotate-45 text-subtle" />}
-        <StateWord agent={agent} />
-        {unread > 0 && (
-          <span aria-hidden className="shrink-0 group-hover/tile:invisible group-focus-within/tile:invisible">
-            {mentions > 0 ? <CountBadge count={mentions} /> : <CountBadge count={unread} tone="quiet" />}
+        {(countInstead || hint) && (
+          <span aria-hidden className="shrink-0 pointer-fine:group-hover/tile:invisible pointer-fine:group-focus-within/tile:invisible">
+            {countInstead ? <RowBadge unread={unread} mentions={mentions} /> : hint && <RowHintMark hint={hint} />}
           </span>
         )}
       </button>

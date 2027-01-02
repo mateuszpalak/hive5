@@ -1,3 +1,10 @@
+.agent-tile {
+  background: oklch(0.84 0.085 var(--agent-hue));
+}
+.dark .agent-tile {
+  background: oklch(0.44 0.085 var(--agent-hue));
+}
+
 .mascot-pose {
   transform-origin: 50% 88%;
   will-change: auto;

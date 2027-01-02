@@ -126,7 +126,17 @@ async function listAgents(d: AccessDeps, orgId: Id, { fresh = false }: { fresh?:
   if (!agents) return [];
   try {
     const list = await agents.listAgents(orgId);
-    const out = list.map((a) => ({ id: a.id, slug: a.slug, name: a.name, avatar: a.avatar, role: a.role, status: a.status, skills: a.skills ?? [], statusLine: a.statusLine ?? null }));
+    const out = list.map((a) => ({
+      id: a.id,
+      slug: a.slug,
+      name: a.name,
+      avatar: a.avatar,
+      role: a.role,
+      status: a.status,
+      skills: a.skills ?? [],
+      statusLine: a.statusLine ?? null,
+      createdAt: a.createdAt ?? null,
+    }));
     d.agentDirCache.set(orgId, { at: Date.now(), agents: out });
     return out;
   } catch (err) {

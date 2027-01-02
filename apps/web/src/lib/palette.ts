@@ -18,7 +18,7 @@ export interface PaletteItem {
   to?: string;
   run?: (ctx: PaletteCommandContext) => void | 'keep-open' | Promise<void>;
   icon?: LucideIcon;
-  avatar?: { name: string; src: string | null; kind: 'user' | 'agent' };
+  avatar?: { name: string; src: string | null; kind: 'user' | 'agent'; slug?: string | null };
   shortcut?: string;
   unread?: number;
   serverRanked?: boolean;

@@ -1621,3 +1621,8 @@ a decision, add or move the path here.
 - `apps/web/src/modules/agents/`: `ToolData.tsx`, `tool-data.ts` (`toolsByRow`, `readableInput`), `ActivityView.tsx` (`Row`)
 - `apps/web/src/modules/agents/run/RunStatusLine.tsx`, `apps/web/src/ui/RollingLine.tsx`
 - `apps/web/src/modules/dashboard/decided-rows.ts`
+
+## D241: A colour for each agent and quiet hints in the menu
+
+- `apps/web/src/ui/`: `Avatar.tsx` (`agentHue`, `still`, `brand`), `mascot-mood.css` (`.agent-tile`)
+- `apps/web/src/modules/chat/`: `row-hint.tsx`, `PinnedAgents.tsx`, `sidebar-rows.tsx`, `Sidebar.tsx`

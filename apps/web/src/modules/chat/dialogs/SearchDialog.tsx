@@ -338,7 +338,7 @@ function AuthorAvatar({ author, name, directory }: { author: Actor; name: string
     const a = directory?.agents.find((x) => x.id === author.id);
     return <Avatar name={name} src={a?.avatar ?? null} slug={a?.slug ?? null} size="sm" kind="agent" />;
   }
-  if (author.kind === 'system') return <Avatar name={name} src="🐝" size="sm" kind="agent" />;
+  if (author.kind === 'system') return <Avatar name={name} src="🐝" size="sm" kind="agent" brand />;
   return <Avatar name={name} src={directory?.users.find((x) => x.id === author.id)?.avatarUrl ?? null} size="sm" />;
 }
 

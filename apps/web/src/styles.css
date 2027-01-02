@@ -736,6 +736,7 @@ details[open] > :not(summary) {
   :root[data-platform='macos'].dark .menu-surface {
     --color-muted: #d9d9de;
     --color-subtle: #c3c3ca;
+    --color-waiting: #33230a;
   }
 }
 

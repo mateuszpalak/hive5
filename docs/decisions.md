@@ -3690,6 +3690,7 @@ Superseded by D224.
 - **Consequences:** `ui/Avatar.tsx` loses the geometric agent face; `BeeMark` stays exported for
   non-avatar uses; `app/brand/BrandBee.tsx` is deleted.
 - **Links:** PLQ-741, D113, D120, D121.
+- Point 2 superseded in part by D241.
 
 ## D123 (2026-12-15) The Guide after onboarding, the app icon on the sign-in pages, the bell next to Search
 
@@ -5723,3 +5724,25 @@ Engineering choices for the owner to review in the pull request, not owner decis
 Consequences: web only, no new dependency. Rules in `docs/DESIGN.md`, "Run pages".
 
 PRs: `feat/plq-996-steps-that-open` (PLQ-997), `feat/plq-998-live-status-line` (PLQ-998), `feat/plq-999-decided-rows-fold` (PLQ-999).
+
+<a id="d241"></a>
+## D241 (2027-01-02) A colour for each agent and quiet hints in the menu
+
+Context: PLQ-1001. Agents without art of their own all looked the same in the menu. The owner chose both changes from a mockup on 2027-01-01.
+
+Decision of the owner, supersedes D122 point 2 in part:
+
+- **Every agent has a fixed, muted tile colour** under the plush bee, the same in the menu, on Home and in the conversation. It is given automatically and there is no setting. It is never honey, amber or yellow: amber means only "waiting for a person" (D15).
+- **The bee in the menu is 26 px**, with still wings. An uploaded avatar stays as it is.
+- **A menu row has at most one hint**, in this order: waiting for you, working, new, time of the last message. Only "waiting" has a chip.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- The colour comes from the agent's slug, so a rename keeps it and nothing is stored. There are six colours, so two agents can share one.
+- The unread count takes the place of the hint, except "waiting". The name of the row stays bold.
+- "New" means: made in the last 7 days and no message yet.
+- Hive5 itself and an agent that has no name yet keep the plain honey tile.
+
+Consequences: web, and one optional field (`createdAt`) in the chat directory.
+
+PRs: `feat/plq-1001-agent-colours` (PLQ-1001).

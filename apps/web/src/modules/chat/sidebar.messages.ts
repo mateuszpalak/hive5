@@ -42,6 +42,8 @@ export const chatSidebarMessages = defineMessages(
     'tile.pinned': 'pinned',
     'state.waiting': 'waiting',
     'state.working': 'working',
+    'state.new': 'new',
+    'hint.yesterday': 'yesterday',
     'row.options': 'Options for {name}',
   },
   {
@@ -94,6 +96,8 @@ export const chatSidebarMessages = defineMessages(
     'tile.pinned': 'przypięty',
     'state.waiting': 'czeka',
     'state.working': 'pracuje',
+    'state.new': 'nowy',
+    'hint.yesterday': 'wczoraj',
     'row.options': 'Opcje: {name}',
   },
 );

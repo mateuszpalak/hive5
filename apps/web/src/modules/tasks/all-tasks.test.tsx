@@ -41,6 +41,7 @@ const navigate = vi.fn();
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate, useParams: () => ({}), useSearch: () => search }));
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
+  useAgentList: () => ({ data: [], isLoading: false }),
   ModuleSlot: () => null,
   useBreadcrumbTail: () => undefined,
   useMediaQuery: () => false,

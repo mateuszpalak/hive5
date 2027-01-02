@@ -12,7 +12,8 @@ const { t: tr } = chatPanelMessages;
 export function MemberRow({ m, canRemove, onRemove, isMe, onOpenProfile }: { m: ChannelMemberInfo; canRemove: boolean; onRemove: () => void; isMe: boolean; onOpenProfile?: () => void }) {
   const presence = usePresence(m.kind === 'user' ? m.id : null);
   const { data: directory } = useDirectory();
-  const status = m.kind === 'agent' ? agentStatus(directory?.agents.find((a) => a.id === m.id)) : personStatus(directory?.users.find((u) => u.id === m.id));
+  const agent = m.kind === 'agent' ? directory?.agents.find((a) => a.id === m.id) : undefined;
+  const status = m.kind === 'agent' ? agentStatus(agent) : personStatus(directory?.users.find((u) => u.id === m.id));
   return (
     <li className="flex items-center gap-3 px-3 py-2">
       <ChatProfileLink
@@ -22,7 +23,7 @@ export function MemberRow({ m, canRemove, onRemove, isMe, onOpenProfile }: { m: 
         {...(onOpenProfile ? { onOpen: onOpenProfile } : {})}
         className="-m-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg p-1 hover:bg-surface-2"
       >
-        <Avatar name={m.name} src={m.avatarUrl} size="sm" kind={m.kind} {...(m.kind === 'user' ? { status: presence } : {})} />
+        <Avatar name={m.name} src={m.avatarUrl} slug={agent?.slug ?? null} size="sm" kind={m.kind} {...(m.kind === 'user' ? { status: presence } : {})} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">
             {m.name} {isMe && <span className="font-normal text-subtle">{tr('member.you')}</span>}

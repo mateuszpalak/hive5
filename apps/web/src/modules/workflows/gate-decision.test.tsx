@@ -14,6 +14,7 @@ vi.mock('./api', () => ({
 }));
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
+  useAgentList: () => ({ data: [], isLoading: false }),
   ...(await vi.importActual<typeof import('@/lib/shortcuts')>('@/lib/shortcuts')),
   useSession: () => ({ user: { id: 'ala' }, hasRole: () => false }),
 }));

@@ -1,5 +1,6 @@
 import { CheckCircle2, ChevronRight, Clock, RefreshCw, ShieldAlert, ShieldCheck, XCircle } from 'lucide-react';
 import type { GateRequirementState } from '@hive/contracts';
+import { useAgentList } from '@/shell';
 import { Avatar, Button, cn } from '@/ui';
 import { cardHeadline, orderedRequirements, SOURCE_LABEL, STATE_LABEL } from './gate-logic';
 import type { AgentOpinion, Approval, ChecklistItem, GateCard, GateRequirement } from './types';
@@ -107,6 +108,7 @@ function RequirementRow({ req, compact, checkbox }: { req: GateRequirement; comp
 }
 
 export function AgentOpinions({ opinions, memberName }: { opinions: AgentOpinion[]; memberName: (id: string) => string }) {
+  const agents = useAgentList().data;
   if (!opinions.length) return null;
   return (
     <div>
@@ -115,7 +117,7 @@ export function AgentOpinions({ opinions, memberName }: { opinions: AgentOpinion
         {opinions.map((o) => (
           <li key={o.agentId} className="rounded-md border border-line bg-bg px-2.5 py-2 text-sm">
             <div className="flex items-center gap-2">
-              <Avatar kind="agent" name={o.agentName} size="xs" />
+              <Avatar kind="agent" name={o.agentName} slug={agents?.find((a) => a.id === o.agentId)?.slug ?? null} size="xs" />
               <span className="min-w-0 flex-1 truncate font-medium">{o.agentName}</span>
               <span className={cn('shrink-0 text-xs', o.decision === 'approve' ? 'text-muted' : 'text-danger')}>{o.decision === 'approve' ? t('approved3') : t('rejected3')}</span>
             </div>

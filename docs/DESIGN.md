@@ -216,6 +216,11 @@ agent page with its live avatar) follow the same rules:
 - **Agents are plush felt bees on a rounded tile** (`<Avatar kind="agent">`, D122): the catalog agent's
   own art (`public/mascots/<slug>.webp`), else the plain bee without props (`default.webp`, D121), at
   every size, with two felt wings drawn behind the art.
+- **Each agent has its own tile colour** (D241): one of six muted hues from its slug (`agentHue`), never
+  honey, amber or yellow. Pass `slug` to `Avatar` wherever it is known. Uploads, Hive5 itself (`brand`)
+  and an unnamed agent keep the plain tile. Lists pass `still`, so the wings do not move.
+- **A menu row ends with at most one thing** (D241): a "waiting" chip, else the unread count, else a grey
+  "working", "new" or the time of the last message. In the translucent dark menu of the Mac app the chip is opaque.
 - **People are round initials** on `raised` (or their photo, round). Shape tells them apart at a
   glance: square tile = agent, circle = person.
 - Sizes: `xs` 20 (radius 6), `sm` 26 (7), `lg` 40 (10), `xl` 64 (16) are the design sizes; `md` 32
