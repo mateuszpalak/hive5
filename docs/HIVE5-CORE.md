@@ -226,8 +226,8 @@ up is disconnected.
   `session-update`, `agent-guards`, `setting-sources`, `plugin-dirs`, `herdr`, `herdr-live`,
   `claude-sessions`, `egress-proxy`, `cgroup-limits`, `sandbox-network`, `seatbelt`, `egress-mcp`,
   `review-git`, `judge`, `provider-login`, `resume-window`, `private-retention`,
-  `runner-allowed-tools`, `repo-clone`, `runner-max-runs`, `environments`, `browser`, `preview`);
-  never renamed.
+  `runner-allowed-tools`, `repo-clone`, `runner-max-runs`, `environments`, `browser`, `preview`,
+  `command-checks`); never renamed.
   `features` stays what is usable on this machine (bwrap, seatbelt, seccomp, cgroup, run_as …).
 - The TS client (`@hive/hive5-core-client`) sends its revision in the hello and checks the answer
   with `coreCompatibility` (`packages/contracts/src/core-contract.ts`): a daemon older than
@@ -698,6 +698,7 @@ daemons: the in-process provider plugin `plugins/codex`).
   scratch/<agentId>/                  # runner working folder of runs without a project
   scratch/private/<channelId>/<agentId>/  # the same for a DM / group DM conversation (PLQ-595, §10.3)
   worktrees/<runId>/                  # parallel runs' temporary worktrees (§10.3)
+  worktrees/check-<id>/               # clean copy of one version for its commands, removed when they end and at startup (§23)
   runner/runs.json                    # runner run state, kept runs of resume windows (§10.3)
   runner/trash/                       # private scratch folders being removed (PLQ-595)
   logs/daemon.log                     # rotated
@@ -1634,6 +1635,7 @@ server sends depends on the device (`agents/run/backends/device.ts`, `dispatch`)
 | `run.start` with `job.skills` (feature `run_skills`, D148) | `[{slug, description, entry, files: [{path, dataBase64}]}]`: the agent's Hive5 skills, written into the session's own folder and listed to the agent (§10.3 "Skills"). `[]` = the agent has skills but none is available now. The server sends the field only to a runner that announces the feature; without it the run starts without skills and says so |
 | `run.start` with `job.environment` (feature `environments`, D182) | `{repoId, setup, start, port, healthPath, variables, browser}`: the project environment of the run (§20). The server sends the field only to a runner that announces the feature and only after the device owner allowed exactly these commands |
 | `browser.check {requestId, runId, steps, viewports, record?}` (feature `browser`, D189; `record` only with `browser_recording`, D230) | one browser check of the run's application (§21). The device answers with `browser.screenshot {requestId, screenshot}` per picture, then one `browser.result {requestId, result}` or `{requestId, error: {code, message}}` |
+| `command.check {requestId, cwd, commit, tree, network, repoId, setup, variables, commands: [{name, command}], sandbox}` (feature `command_checks`, D239) | run named commands on a clean copy of one version of a result (§23). The device answers with one `command.result {requestId, result}` or `{requestId, error: {code, message, output}}` |
 | `preview.open {previewId, runId, expiresInMs}`, `preview.connect {previewId, connectionId}`, `preview.close {previewId}` (feature `preview`, D194) | a live preview of the run's application (§22). The device answers with `preview.opened {previewId, appPort}`, `preview.closed {previewId, reason}` and `preview.refused {previewId, connectionId}`; the bytes go over separate sockets |
 | `run.release {runId}` (feature `resume_window`, PLQ-617) | "End": the ended run's window ends now: its kept worktree is saved on `refs/hive/runs/<runId>` and removed; nothing for a run that kept none |
 | `run.steer {runId, text}` | `session.send {mode:'steer'}` |
@@ -2867,3 +2869,33 @@ for all previews of the device together. Reading stops while the other side does
 
 **End.** `preview.close`, the end of the application or of the run, the time limit and a lost connection to the
 server each cut every open connection of the preview at once. Nothing is reopened after a reconnect.
+
+## 23. Commands that check a result (PLQ-1003, D239)
+
+The daemon runs commands an admin named in the project environment on a clean copy of one recorded version of a
+result, and records how they ended (`src/command_check/`). This happens outside every agent session: the agent
+neither starts it, nor names the command, nor sees or writes the answer.
+
+**Request.** `command.check` on `/ws/runner` names the folder of the result, its commit and tree, the setup command,
+up to 5 commands and the names of the variables. The folder must be one the device maps (the same rule as for
+`review.request`). The daemon refuses (`isolation`) what it would refuse for an agent: the sandbox of the device, its
+own isolation settings and the network policy of the agent apply, without the origins of Hive5's own tools.
+
+**Copy.** `review_git` writes the tree of the commit into `<state>/worktrees/check-<id>`, with no `.git`, no hooks,
+no filters and no attributes of the repository. An agent can write into `.git`, so the daemon then hashes the written
+files again from an empty index: the tree must equal the one the server recorded when the version was made.
+Otherwise the answer is `no_files` and nothing runs.
+
+**Run.** The setup command, then each command in turn, as terminal sessions of the daemon with the stored values of
+the variables and `CI=true`. A command gets 10 minutes, the setup 10 minutes, all together 30 minutes. When a command
+ends, its leftover processes are ended too. The copy is removed at the end, and leftovers at startup.
+
+**Result.** `{commit, commands: [{name, reason, exitCode, output, durationMs}]}`. `output` is the end of the screen,
+limited as in §20, with the values of the variables taken out. It is untrusted text. Error codes: `invalid`, `busy`,
+`no_files`, `missing_variables`, `isolation`, `could_not_start`, `setup_failed`, `timed_out`.
+
+**Limits.** One check at a time per device, none while hive5-core updates itself. The copy has no git history, no
+submodules and no content of Git LFS files. Without a sandbox another process of the same user could change the copy
+while a command runs. The commands come from the version itself (`npm test` runs what `package.json` says), so an
+agent can still weaken a test in its change: the result says that the command passed, not that the test is good. A
+lost connection loses the answer; a person starts the check again.

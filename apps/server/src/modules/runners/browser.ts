@@ -21,5 +21,5 @@ export async function checkInBrowser(rt: RunnersRuntime, runId: Id, request: Bro
   if (!rt.hub.supportsFeature(environment.deviceId, 'browser')) return refused('device_outdated', 'The device has an older Hive5 Core version without browser checks; update the Hive5 app');
   const { record, ...steps } = request;
   const records = record === true && rt.hub.supportsFeature(environment.deviceId, 'browser_recording');
-  return rt.hub.checkInBrowser(environment.deviceId, runId, records ? { ...steps, record } : steps);
+  return rt.hub.asks.checkInBrowser(environment.deviceId, runId, records ? { ...steps, record } : steps);
 }

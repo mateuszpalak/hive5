@@ -8,7 +8,7 @@ use tokio::sync::oneshot;
 use crate::isolation::Plan;
 use crate::rpc::conn::{AttachMode, ConnHandle};
 use crate::store;
-use crate::types::{AgentSessionSpec, AttachmentInput, CoreApproval, CoreSession, IsolationOptions, SendMode, TerminalSessionSpec};
+use crate::types::{AgentSessionSpec, AttachmentInput, CoreApproval, CoreSession, IsolationOptions, Lifecycle, SendMode, TerminalSessionSpec};
 
 /// Why an attachment ended (`session.detached {reason}`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -106,6 +106,14 @@ impl Session {
 
     pub fn lock(&self) -> MutexGuard<'_, SessionState> {
         self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub fn exit_of_terminal(&self) -> Option<Option<i64>> {
+        let st = self.lock();
+        let exited = st.info.lifecycle == Lifecycle::Exited;
+        let code = st.info.terminal.as_ref().and_then(|t| t.exit_code);
+        drop(st);
+        exited.then_some(code)
     }
 
     pub fn snapshot(&self) -> CoreSession {

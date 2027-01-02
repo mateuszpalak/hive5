@@ -9,6 +9,7 @@ export function EnvironmentCommands({ environment }: { environment: RepoEnvironm
     [t('port'), String(environment.port)],
     [t('health'), environment.healthPath],
     ...(environment.variables.length ? [[t('variables'), environment.variables.join(' ')]] : []),
+    ...environment.checks.map((c) => [t('checkNamed', { name: c.name }), c.command]),
   ];
   return (
     <dl className="grid gap-x-4 gap-y-1 text-xs sm:grid-cols-[11rem_minmax(0,1fr)]">

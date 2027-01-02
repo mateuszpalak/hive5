@@ -5723,3 +5723,22 @@ Engineering choices for the owner to review in the pull request, not owner decis
 Consequences: web only, no new dependency. Rules in `docs/DESIGN.md`, "Run pages".
 
 PRs: `feat/plq-996-steps-that-open` (PLQ-997), `feat/plq-998-live-status-line` (PLQ-998), `feat/plq-999-decided-rows-fold` (PLQ-999).
+
+<a id="d239"></a>
+## D239 (2027-01-02) The device runs named commands on a result and records how they ended
+
+Context: PLQ-1003. In the evidence pack (D185) "the tests pass" was only the word of the agent, unless a CI check covered it. D185 left room for a source "device" that nothing produced; this fills it.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **An admin names the command, the approved document only refers to it.** The project environment (D182) gets up to five named commands; a criterion ends with `(Device: name)`. An unapproved document starts nothing, and the agent can neither name a command nor report its result.
+- **Hive5 Core runs it, outside the agent's session**, on a clean copy of exactly the recorded version, checked against its checksum. The server takes one answer to its own question, only from the device it asked.
+- **Its own word: "Passed on the device", not "Proven".** The agent wrote the code and often the tests, so this is stronger than its claim and weaker than a person or CI. D185 stays as it is: proven is a person or a named CI check. A command that fails makes the criterion failed until a person decides after it.
+- **Nothing starts by itself.** The owner of the device clicks on the page of the run. Other participants see the result and its output.
+- **The commands are part of the consent of D182.** Changing them asks every device owner again; environments without them keep the consent they have.
+- **What could not run is "Not checked" with a reason** (no consent, offline, older version, setup failed, too long), never a failure.
+- The pack still only informs the decision at the gate (D5, D7).
+
+Consequences: migrations 575 (`workflow_command_checks`) and 848 (`runner_repo_environments.checks`), runner feature and daemon capability `command_checks` / `command-checks` (`docs/HIVE5-CORE.md` §23). Works only for results made on a device in a project with an environment.
+
+PRs: `feat/plq-1003-device-command-evidence` (PLQ-1003).

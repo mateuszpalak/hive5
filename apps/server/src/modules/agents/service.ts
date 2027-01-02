@@ -1,7 +1,8 @@
 import { agentNetworkRefusal, planFirstSupport, type AgentNetworkSetting, type AgentRunHandle, type AgentsService, type Id } from '@hive/contracts';
-import type { ModuleContext } from '../../sdk.ts';
+import type { AgentsContext } from './settings.ts';
 import { badRequest, conflict, HttpError, notFound, sm, parseRequest } from '../../sdk.ts';
 import { latestResultVersion } from './result-version.ts';
+import { filesOfVersion } from './version-files.ts';
 import { recordDecision } from './decide-and-report.ts';
 import { createRunAccess } from './access.ts';
 import { eraseConversationRuns } from './conversation-erase.ts';
@@ -40,12 +41,13 @@ type FlowMethods =
   | 'checkFlowBudget'
   | 'getFlowBudget'
   | 'latestResultVersion'
+  | 'filesOfVersion'
   | 'recordDecision'
   | 'workAtCommit'
   | 'runCommits'
   | 'chainLimits';
 
-function flowMethods(ctx: ModuleContext, deps: AgentsServiceDeps): Pick<AgentsService, FlowMethods> {
+function flowMethods(ctx: AgentsContext, deps: AgentsServiceDeps): Pick<AgentsService, FlowMethods> {
   return {
     workAtCommit: (orgId: Id, sha: string) => workAtCommit(ctx.db, orgId, sha),
     runCommits: (runId: Id) => runCommits(ctx.db, runId),
@@ -60,13 +62,14 @@ function flowMethods(ctx: ModuleContext, deps: AgentsServiceDeps): Pick<AgentsSe
     checkChain: (input) => deps.chains.check(input).then((r) => ({ allowed: r.allowed })),
     checkFlowBudget: (input) => deps.flowBudgets.checkStart(input),
     getFlowBudget: (flowId) => deps.flowBudgets.get(flowId),
+    filesOfVersion: (input) => filesOfVersion({ ctx, ...(deps.egress ? { egress: deps.egress } : {}) }, input),
     latestResultVersion: (input) => latestResultVersion(ctx.db, input),
     recordDecision: (input) => recordDecision(ctx, input),
   };
 }
 
 export function createAgentsService(
-  ctx: ModuleContext,
+  ctx: AgentsContext,
   deps: AgentsServiceDeps,
 ): AgentsServiceImpl & {
   archiveAgent(agentId: Id): Promise<void>;

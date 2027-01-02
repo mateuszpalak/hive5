@@ -7,4 +7,7 @@ export const SERVER_MESSAGES_EVIDENCE_EN = {
   evidenceTooManyFiles: 'A run can hold up to {max} evidence files',
   evidenceFileType: 'Evidence can be an image (PNG, JPEG, GIF, WebP), a recording (MP4, WebM), a PDF or a plain text file',
   evidenceFileEmpty: 'The file is empty',
+  commandChecksUnavailable: 'The commands cannot run now. Reload the page to see why.',
+  commandChecksOwnerOnly: 'Only the owner of the device can run these commands on it',
+  commandChecksRunning: 'The commands are already running',
 } as const satisfies ServerMessageCatalog;

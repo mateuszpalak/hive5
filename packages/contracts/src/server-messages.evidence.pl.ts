@@ -8,4 +8,7 @@ export const SERVER_MESSAGES_EVIDENCE_PL: ServerTranslation<typeof SERVER_MESSAG
   evidenceTooManyFiles: 'Przebieg może mieć najwyżej {max} plików z dowodami',
   evidenceFileType: 'Dowodem może być obraz (PNG, JPEG, GIF, WebP), nagranie (MP4, WebM), PDF albo zwykły plik tekstowy',
   evidenceFileEmpty: 'Plik jest pusty',
+  commandChecksUnavailable: 'Polecenia nie mogą teraz działać. Odśwież stronę, żeby zobaczyć dlaczego.',
+  commandChecksOwnerOnly: 'Te polecenia może uruchomić tylko właściciel urządzenia',
+  commandChecksRunning: 'Polecenia już działają',
 };

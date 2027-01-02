@@ -5,6 +5,7 @@ export const evidenceMessages = defineMessages(
   {
     title: 'Evidence for the acceptance criteria',
     'summary.proven': '{count} proven',
+    'summary.passed': { one: '{count} passed on the device', other: '{count} passed on the device' },
     'summary.claimed': "{count} only on the agent's word",
     'summary.failed': { one: '{count} failed', other: '{count} failed' },
     'summary.notChecked': { one: '{count} not checked', other: '{count} not checked' },
@@ -12,6 +13,7 @@ export const evidenceMessages = defineMessages(
     informs: 'This evidence informs your decision. It does not approve the gate and does not block it.',
     stateNow: 'This is the state now, not the state at the time of the decision.',
     'status.proven': 'Proven',
+    'status.passed': 'Passed on the device',
     'status.claimed': "Agent's claim: works",
     'status.failed': 'Failed',
     'status.not_checked': 'Not checked',
@@ -74,6 +76,7 @@ export const evidenceMessages = defineMessages(
   {
     title: 'Dowody dla kryteriów akceptacji',
     'summary.proven': '{count} z dowodem',
+    'summary.passed': { one: '{count} przeszło na urządzeniu', few: '{count} przeszły na urządzeniu', many: '{count} przeszło na urządzeniu', other: '{count} przeszło na urządzeniu' },
     'summary.claimed': '{count} tylko na słowo agenta',
     'summary.failed': { one: '{count} niespełnione', few: '{count} niespełnione', many: '{count} niespełnionych', other: '{count} niespełnionego' },
     'summary.notChecked': { one: '{count} niesprawdzone', few: '{count} niesprawdzone', many: '{count} niesprawdzonych', other: '{count} niesprawdzonego' },
@@ -81,6 +84,7 @@ export const evidenceMessages = defineMessages(
     informs: 'Te dowody pomagają podjąć decyzję. Nie zatwierdzają bramki i jej nie blokują.',
     stateNow: 'To stan na teraz, a nie z chwili decyzji.',
     'status.proven': 'Udowodnione',
+    'status.passed': 'Przeszło na urządzeniu',
     'status.claimed': 'Agent twierdzi, że działa',
     'status.failed': 'Niespełnione',
     'status.not_checked': 'Niesprawdzone',

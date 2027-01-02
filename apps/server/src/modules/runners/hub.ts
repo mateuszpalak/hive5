@@ -15,8 +15,6 @@ import {
   RUNNER_RESUME_GRACE_MS,
   runnerClientMessageSchema,
   serverContractInfo,
-  type BrowserCheckOutcome,
-  type BrowserCheckRequest,
   type ClaudeCliSession,
   type ClaudeCliTranscript,
   type DeviceReviewRequest,
@@ -42,7 +40,7 @@ import {
   type TokenUsage,
 } from '@hive/contracts';
 import { DeviceRequestError, HttpError, sm, type Logger } from '../../sdk.ts';
-import { BrowserAsks } from './browser-asks.ts';
+import { DeviceAsks } from './device-asks.ts';
 import type { DeviceRun, DeviceRunSink } from './device-run.ts';
 import { PreviewTunnels } from './preview/tunnels.ts';
 import {
@@ -100,7 +98,7 @@ export class RunnerHub {
   readonly #reads = new Map<string, PendingRead>();
   readonly #claudeLists = new Map<string, PendingAnswer<ClaudeCliSession[]>>();
   readonly #claudeReads = new Map<string, PendingAnswer<ClaudeCliTranscript>>();
-  readonly #browser = new BrowserAsks();
+  readonly asks = new DeviceAsks((deviceId, message) => this.#sendTo(deviceId, message));
   readonly tunnels = new PreviewTunnels((deviceId, message) => this.#sendTo(deviceId, message));
   readonly #handoffs = new Map<string, PendingHandoff>();
   readonly #judges = new Map<string, PendingJudge>();
@@ -468,10 +466,6 @@ export class RunnerHub {
     return this.#ask(asks, conn, requestId, CLAUDE_READ_TIMEOUT_MS, { ...ask, requestId });
   }
 
-  checkInBrowser(deviceId: Id, runId: Id, request: BrowserCheckRequest): Promise<BrowserCheckOutcome> {
-    return this.#browser.ask(deviceId, request, (requestId) => this.#sendTo(deviceId, { t: 'browser.check', requestId, runId, ...request }));
-  }
-
   freeSlots(deviceId: Id): number | null {
     const max = this.isOnline(deviceId) ? this.#maxRuns.get(deviceId) : undefined;
     return max ? Math.max(0, max - this.activeRunIds(deviceId).length) : null;
@@ -576,9 +570,10 @@ export class RunnerHub {
     },
     'claude.list.result': (conn, msg) => settlePending(this.#claudeLists, conn, msg.requestId, msg.error, msg.sessions, 'The device returned no conversations'),
     'claude.read.result': (conn, msg) => settlePending(this.#claudeReads, conn, msg.requestId, msg.error, msg.transcript, 'The device returned no conversations'),
-    'browser.screenshot': (conn, msg) => this.#browser.onMessage(conn.deviceId, msg),
-    'browser.recording': (conn, msg) => this.#browser.onMessage(conn.deviceId, msg),
-    'browser.result': (conn, msg) => this.#browser.onMessage(conn.deviceId, msg),
+    'browser.screenshot': (conn, msg) => this.asks.onMessage(conn.deviceId, msg),
+    'browser.recording': (conn, msg) => this.asks.onMessage(conn.deviceId, msg),
+    'browser.result': (conn, msg) => this.asks.onMessage(conn.deviceId, msg),
+    'command.result': (conn, msg) => this.asks.onMessage(conn.deviceId, msg),
     'preview.opened': (conn, msg) => this.tunnels.onMessage(conn.deviceId, msg),
     'preview.closed': (conn, msg) => this.tunnels.onMessage(conn.deviceId, msg),
     'preview.refused': (conn, msg) => this.tunnels.onMessage(conn.deviceId, msg),
@@ -769,7 +764,7 @@ export class RunnerHub {
     for (const pending of [...this.#judges.values()]) {
       if (pending.deviceId === conn.deviceId) pending.resolve({ ok: false, code: 'offline', error: 'The device disconnected' });
     }
-    this.#browser.dropDevice(conn.deviceId, 'The device disconnected');
+    this.asks.dropDevice(conn.deviceId, 'The device disconnected');
     const login = this.#logins.get(conn.deviceId);
     if (login) this.#endLogin(login, { ok: false, code: 'offline', error: 'The device disconnected' });
     this.#dropLive(conn.deviceId);
@@ -850,7 +845,7 @@ export class RunnerHub {
     if (this.#heartbeat) clearInterval(this.#heartbeat);
     for (const pending of this.#reads.values()) clearTimeout(pending.timer);
     this.#reads.clear();
-    this.#browser.dropDevice(null, 'The server is shutting down');
+    this.asks.dropDevice(null, 'The server is shutting down');
     for (const pending of [...this.#judges.values()]) pending.resolve({ ok: false, code: 'offline', error: 'The server is shutting down' });
     for (const login of [...this.#logins.values()]) this.#endLogin(login, { ok: false, code: 'offline', error: 'The server is shutting down' });
     for (const link of this.#live.values()) if (link.pending) clearTimeout(link.pending.timer);

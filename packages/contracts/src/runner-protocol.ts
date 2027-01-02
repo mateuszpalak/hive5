@@ -7,8 +7,9 @@ import { deviceSandboxStatusSchema } from './device-sandbox.ts';
 import { externalWorkspaceSourceSchema, type DeviceHerdrSettings, type DeviceIntegrationSettings, type ExternalWorkspaceSource, localSessionSchema, type LocalLiveMode } from './local-sessions.ts';
 import { CLAUDE_CLI_LIST_MAX, claudeCliSessionSchema, claudeCliTranscriptSchema } from './claude-cli-sessions.ts';
 import { providerLimitsSchema } from './run-events.ts';
-import { environmentReportSchema } from './environments.ts';
+import { environmentReportSchema, type RunnerJobEnvironment } from './environments.ts';
 import { deviceBrowserErrorSchema, deviceBrowserResultSchema, deviceRecordingPartSchema, deviceScreenshotSchema, type BrowserCheckRequest } from './browser-check.ts';
+import { deviceCommandErrorSchema, deviceCommandResultSchema, type NamedCommand, type VersionFiles } from './command-check.ts';
 import { DEVICE_PREVIEW_END_REASONS } from './preview.ts';
 import { deviceMetricsSchema } from './device-metrics.ts';
 import { deviceUpdateReportSchema } from './device-update.ts';
@@ -53,6 +54,7 @@ export const RUNNER_FEATURES = [
   'browser_recording',
   'preview',
   'self_update',
+  'command_checks',
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
@@ -65,6 +67,7 @@ export const GATED_RUNNER_FEATURES = {
   browser_recording: '0.1.3',
   preview: '0.1.3',
   self_update: '0.2.1',
+  command_checks: '0.2.2',
 } as const satisfies Partial<Record<RunnerFeature, string>>;
 
 export const LOCAL_LIVE_RUNNER_FEATURES: readonly RunnerFeature[] = ['local_sessions', 'local_sessions_live'];
@@ -103,6 +106,10 @@ export type RunnerJudgeOutcome =
 
 export const RUNNER_RESUME_GRACE_MS = 120_000;
 
+export interface CommandCheckRequest extends VersionFiles, Pick<RunnerJobEnvironment, 'repoId' | 'setup' | 'variables'>, Pick<RunnerJob, 'sandbox'> {
+  commands: NamedCommand[];
+}
+
 export type RunnerServerMessage =
   | {
       t: 'hello';
@@ -137,6 +144,7 @@ export type RunnerServerMessage =
   | { t: 'provider.login.cancel'; loginId: string }
   | ({ t: 'review.git'; requestId: string } & DeviceReviewRequest)
   | ({ t: 'browser.check'; requestId: string; runId: Id } & BrowserCheckRequest)
+  | ({ t: 'command.check'; requestId: string } & CommandCheckRequest)
   | { t: 'preview.open'; previewId: Id; runId: Id; expiresInMs: number }
   | { t: 'preview.connect'; previewId: Id; connectionId: Id }
   | { t: 'preview.close'; previewId: Id }
@@ -262,6 +270,12 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
     requestId: z.string().min(1).max(100),
     result: deviceBrowserResultSchema.optional(),
     error: deviceBrowserErrorSchema.optional(),
+  }),
+  z.object({
+    t: z.literal('command.result'),
+    requestId: z.string().min(1).max(100),
+    result: deviceCommandResultSchema.optional(),
+    error: deviceCommandErrorSchema.optional(),
   }),
   z.object({ t: z.literal('preview.opened'), previewId: z.string().uuid(), appPort: z.number().int().min(1).max(65_535) }),
   z.object({ t: z.literal('preview.closed'), previewId: z.string().uuid(), reason: z.enum(DEVICE_PREVIEW_END_REASONS) }),

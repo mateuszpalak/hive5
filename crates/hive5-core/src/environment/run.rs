@@ -6,7 +6,8 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 
 use super::{
-    output, EnvironmentReason, EnvironmentReport, EnvironmentState, EnvironmentStep, Prepared, RunSession, RunningApp, ENVIRONMENT_LABEL, PORT_VARIABLE,
+    output, shell_command, EnvironmentReason, EnvironmentReport, EnvironmentState, EnvironmentStep, Prepared, RunSession, RunningApp, ENVIRONMENT_LABEL,
+    PORT_VARIABLE,
 };
 use crate::daemon::{Daemon, StartExtras};
 use crate::session::{ApprovalAnswer, Session};
@@ -28,19 +29,6 @@ pub(super) struct EnvironmentRun {
     prepared: Prepared,
     run: RunSession,
     running: watch::Sender<Option<RunningApp>>,
-}
-
-fn shell(command: &str) -> Vec<String> {
-    let (program, flag) = if cfg!(windows) { ("cmd", "/C") } else { ("/bin/sh", "-c") };
-    vec![program.into(), flag.into(), command.into()]
-}
-
-fn exit_of(session: &Session) -> Option<Option<i64>> {
-    let st = session.lock();
-    let exited = st.info.lifecycle == Lifecycle::Exited;
-    let code = st.info.terminal.as_ref().and_then(|t| t.exit_code);
-    drop(st);
-    exited.then_some(code)
 }
 
 impl EnvironmentRun {
@@ -105,7 +93,7 @@ impl EnvironmentRun {
         let session = self.approved_session(EnvironmentStep::Setup, EnvironmentState::Setup, command).await?;
         let deadline = Instant::now() + SETUP_TIMEOUT;
         loop {
-            match exit_of(&session) {
+            match session.exit_of_terminal() {
                 Some(Some(0)) => return Ok(()),
                 Some(code) => return Err(self.failure(EnvironmentStep::Setup, EnvironmentReason::Exited, code, &session)),
                 None if Instant::now() >= deadline => return Err(self.failure(EnvironmentStep::Setup, EnvironmentReason::TimedOut, None, &session)),
@@ -122,7 +110,7 @@ impl EnvironmentRun {
         let deadline = Instant::now() + READY_TIMEOUT;
         let mut ready = false;
         loop {
-            if let Some(code) = exit_of(&session) {
+            if let Some(code) = session.exit_of_terminal() {
                 return Err(self.failure(EnvironmentStep::Start, EnvironmentReason::Exited, code, &session));
             }
             if !ready {
@@ -168,7 +156,7 @@ impl EnvironmentRun {
             idempotency_key: None,
             agent: None,
             terminal: Some(TerminalSessionSpec {
-                command: Some(shell(command)),
+                command: Some(shell_command(command)),
                 cols: Some(SCREEN_COLS),
                 rows: Some(SCREEN_ROWS),
                 scrollback: Some(SCROLLBACK),

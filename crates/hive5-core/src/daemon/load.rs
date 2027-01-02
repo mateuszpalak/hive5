@@ -18,6 +18,7 @@ fn status_name(s: SessionStatus) -> &'static str {
 impl Daemon {
     pub async fn load_sessions(self: &Arc<Self>) {
         crate::browser::remove_leftover_profiles(&self.paths);
+        crate::command_check::remove_leftover_copies(&self.paths.worktrees());
         let Ok(entries) = std::fs::read_dir(self.paths.sessions()) else { return };
         let mut recover: Vec<(Arc<Session>, String)> = Vec::new();
         for entry in entries.flatten() {
@@ -35,7 +36,8 @@ impl Daemon {
             match kind {
                 SessionKind::Terminal => {
                     self.end_restored_terminal(&s);
-                    if s.lock().info.labels.contains_key(crate::environment::ENVIRONMENT_LABEL) {
+                    let run_by_hive = [crate::environment::ENVIRONMENT_LABEL, crate::command_check::CHECK_LABEL];
+                    if run_by_hive.iter().any(|label| s.lock().info.labels.contains_key(*label)) {
                         crate::environment::leftovers::end_processes_of(&s.id);
                         self.remove_session(&s);
                     }

@@ -218,7 +218,7 @@ describe('the evidence pack of a run', () => {
     const runId = await toRelease();
     const pack = await packOf(runId);
     expect(statuses(pack)).toEqual({ 'AC-1': 'claimed', 'AC-2': 'failed', 'AC-3': 'not_checked' });
-    expect(pack.summary).toEqual({ total: 3, proven: 0, claimed: 1, failed: 1, notChecked: 1 });
+    expect(pack.summary).toEqual({ total: 3, proven: 0, passed: 0, claimed: 1, failed: 1, notChecked: 1 });
     expect(pack.criteria[0]!.entries[0]).toMatchObject({ source: 'agent', authorName: 'Tester', version: 1, outdated: false });
     expect(pack.document).toMatchObject({ name: 'prd', state: 'approved', changedAfterApproval: false });
     expect(pack.risks).toEqual([{ text: 'slow networks', from: 'qa' }]);

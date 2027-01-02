@@ -70,6 +70,7 @@ pub struct Daemon {
     pub clones: crate::repo_clone::CloneHub,
     pub environments: Arc<crate::environment::EnvironmentHub>,
     pub browsers: crate::browser::BrowserHub,
+    pub command_checks: crate::command_check::CommandCheckHub,
     ingress: Mutex<HashMap<String, crate::environment::ingress::IngressSocket>>,
 }
 
@@ -132,6 +133,7 @@ impl Daemon {
             clones: crate::repo_clone::CloneHub::default(),
             environments: Arc::default(),
             browsers: crate::browser::BrowserHub::default(),
+            command_checks: crate::command_check::CommandCheckHub::default(),
             ingress: Mutex::new(HashMap::new()),
             self_exe: opts.self_exe,
             paths,

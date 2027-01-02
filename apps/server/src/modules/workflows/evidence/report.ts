@@ -87,12 +87,16 @@ const REPORT_EXAMPLE = JSON.stringify({
 });
 
 export function evidenceInstructions(name: string, criteria: readonly ParsedCriterion[]): string {
-  const list = criteria.map((c) => `- ${c.id}: ${neutralizeDelimiters(c.text).replace(/\n/g, '\n  ')}${c.ciCheck ? ` (CI check: ${c.ciCheck})` : ''}`).join('\n');
+  const list = criteria
+    .map(
+      (c) => `- ${c.id}: ${neutralizeDelimiters(c.text).replace(/\n/g, '\n  ')}${c.ciCheck ? ` (CI check: ${c.ciCheck})` : ''}${c.deviceCheck ? ` (command run by the device: ${c.deviceCheck})` : ''}`,
+    )
+    .join('\n');
   return [
     `Evidence for every acceptance criterion of "${name}":`,
     list || '(the document has no criteria written as "- **AC-1**: ...")',
     'In the JSON block at the end of your answer add, next to the other fields, "criteria" with one entry for every criterion above and "risks" with what stays untested. Example:',
     `\`\`\`json\n${REPORT_EXAMPLE}\n\`\`\``,
-    'status is "proven", "failed" or "not_checked". A proof is a command you ran, an http(s) link or a CI check ({"kind":"ci","check":"name"}). When you have the tool browser_check and the criterion shows in the user interface, call it with the criterion id: its screenshots count as proof and appear next to the criterion. "proven" without a proof does not count. Hive5 shows your entries to people as your claim, not as a verified result, so write "not_checked" when you did not check something.',
+    'status is "proven", "failed" or "not_checked". A proof is a command you ran, an http(s) link or a CI check ({"kind":"ci","check":"name"}). When you have the tool browser_check and the criterion shows in the user interface, call it with the criterion id: its screenshots count as proof and appear next to the criterion. "proven" without a proof does not count. Hive5 shows your entries to people as your claim, not as a verified result, so write "not_checked" when you did not check something. A command marked "run by the device" is run by Hive5 after your work, when a person starts it: you can run it too, but your result of it stays a claim.',
   ].join('\n\n');
 }

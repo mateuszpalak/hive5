@@ -31,6 +31,7 @@ describe('project repositories migration (020 core, 608 automations)', () => {
       '830_runners_environments',
       '840_runners_environment_outcomes',
       '845_runners_environment_browser',
+      '848_runners_environment_checks',
       '900_readiness_reports',
     ];
     const later = (id: string) => isNew(id) || needProjectRepos.includes(id);
@@ -73,6 +74,7 @@ describe('project repositories migration (020 core, 608 automations)', () => {
       '830_runners_environments',
       '840_runners_environment_outcomes',
       '845_runners_environment_browser',
+      '848_runners_environment_checks',
       '900_readiness_reports',
     ]);
 

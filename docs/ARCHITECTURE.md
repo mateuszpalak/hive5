@@ -306,6 +306,8 @@ Connections:
 - agents → runners → workflows: the `browser_check` tool asks the run's device to open the project
   application (`RunnersService.checkInBrowser`) and records the result, with an optional recording
   (D230), next to a criterion (`agentWorkflows.recordBrowserCheck`, D189).
+- workflows → agents, runners: the evidence pack asks where a result version is (`AgentsService.filesOfVersion`) and has
+  the device run the named commands on it (`RunnersService.runCommandChecks`, D239).
 - knowledge `/mcp`: channel document tools for the user's token (access as in chat).
 - automations → tasks → workflows: `CreateTaskInput.startWorkflowProvenance` and
   `TasksService.runWorkflow(…, { provenance })`: a workflow started by a task from a webhook has

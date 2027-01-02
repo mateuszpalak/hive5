@@ -1,6 +1,7 @@
 mod attachments;
 mod browser;
 mod cleanup;
+mod command_check;
 mod control;
 mod environment;
 mod events;

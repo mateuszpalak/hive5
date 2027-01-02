@@ -5,6 +5,7 @@ import { Badge, Button, Disclosure, ErrorState, Skeleton, type BadgeTone } from 
 import { formatDateTime } from '../meta';
 import { AddProofDialog } from './AddProofDialog';
 import { BrowserChecks } from './BrowserChecks';
+import { CommandCheckResult, CommandChecksBar } from './CommandChecks';
 import { useEvidencePack } from './api';
 import { evidenceMessages } from './messages';
 import { CiResult, ProofItem } from './ProofItem';
@@ -12,7 +13,7 @@ import { CiResult, ProofItem } from './ProofItem';
 const { t } = evidenceMessages;
 
 const HEADING = 'text-sm font-medium text-ink';
-const STATUS_TONE: Record<CriterionStatus, BadgeTone> = { proven: 'success', claimed: 'neutral', failed: 'danger', not_checked: 'warning' };
+const STATUS_TONE: Record<CriterionStatus, BadgeTone> = { proven: 'success', passed: 'info', claimed: 'neutral', failed: 'danger', not_checked: 'warning' };
 
 function versionLabel(entry: EvidenceEntry): string {
   if (entry.outdated) return entry.version === null ? t('outdated') : t('outdatedVersion', { version: entry.version });
@@ -65,6 +66,7 @@ function CriterionRow({ criterion, onAdd }: { criterion: EvidenceCriterion; onAd
         )}
       </div>
       {ciCheck && <CiResult proof={ciCheck} />}
+      {criterion.commandCheck && <CommandCheckResult check={criterion.commandCheck} />}
       {criterion.browserChecks.length > 0 && <BrowserChecks checks={criterion.browserChecks} />}
       {entries.length > 0 && (
         <Disclosure title={t('details', { count: entries.length })}>
@@ -81,6 +83,7 @@ export function summaryParts({ summary }: Pick<EvidencePack, 'summary'>): string
     ...(summary.failed ? [t('summary.failed', { count: summary.failed })] : []),
     ...(summary.notChecked ? [t('summary.notChecked', { count: summary.notChecked })] : []),
     ...(summary.claimed ? [t('summary.claimed', { count: summary.claimed })] : []),
+    ...(summary.passed ? [t('summary.passed', { count: summary.passed })] : []),
     t('summary.proven', { count: summary.proven }),
   ];
 }
@@ -191,6 +194,7 @@ export function EvidencePackView({ runId, decided, readOnly = false, fallback = 
             {text}
           </p>
         ))}
+        <CommandChecksBar pack={pack} readOnly={readOnly} />
         <ul>
           {pack.criteria.map((c) => (
             <CriterionRow key={c.key} criterion={c} onAdd={pack.canAdd && !readOnly ? () => setAdding(c) : null} />

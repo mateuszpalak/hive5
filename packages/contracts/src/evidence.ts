@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { httpUrlSchema } from './external-url.ts';
 import { evidenceBrowserCheckSchema, type EvidenceBrowserCheck } from './browser-check.ts';
+import { evidenceCommandCheckSchema, evidenceDeviceSchema, type EvidenceCommandCheck, type EvidenceDevice } from './command-check.ts';
 import type { CiCheckState } from './gates.ts';
 import type { Id, IsoDate } from './primitives.ts';
 import { conforms, idSchema, isoDateSchema, tolerantEnum } from './wire-schema.ts';
@@ -16,7 +17,7 @@ export type EvidenceSource = (typeof EVIDENCE_SOURCES)[number];
 export const EVIDENCE_REPORT_STATUSES = ['proven', 'failed', 'not_checked'] as const;
 export type EvidenceReportStatus = (typeof EVIDENCE_REPORT_STATUSES)[number];
 
-export const CRITERION_STATUSES = ['proven', 'claimed', 'failed', 'not_checked'] as const;
+export const CRITERION_STATUSES = ['proven', 'passed', 'claimed', 'failed', 'not_checked'] as const;
 export type CriterionStatus = (typeof CRITERION_STATUSES)[number];
 
 export type EvidenceProof =
@@ -48,11 +49,13 @@ export interface EvidenceCriterion {
   ciCheck: Extract<EvidenceProof, { kind: 'ci' }> | null;
   entries: EvidenceEntry[];
   browserChecks: EvidenceBrowserCheck[];
+  commandCheck: EvidenceCommandCheck | null;
 }
 
 export interface EvidenceSummary {
   total: number;
   proven: number;
+  passed: number;
   claimed: number;
   failed: number;
   notChecked: number;
@@ -82,6 +85,7 @@ export interface EvidencePack {
   risks: EvidenceRisk[];
   summary: EvidenceSummary;
   ci: { state: 'not_used' | 'no_target' | 'not_connected' | 'error' | 'read'; error: string | null };
+  device: EvidenceDevice | null;
   canAdd: boolean;
 }
 
@@ -128,14 +132,16 @@ export const evidencePackSchema = conforms<EvidencePack>()(
         ciCheck: ciProofSchema.nullable(),
         entries: z.array(z.object(entryFields)),
         browserChecks: z.array(evidenceBrowserCheckSchema).default([]),
+        commandCheck: evidenceCommandCheckSchema.nullable().default(null),
       }),
     ),
     duplicateIds: z.array(z.string()),
     removed: z.array(z.object({ id: z.string(), text: z.string() })),
     unmatched: z.array(z.object({ ...entryFields, criterionId: z.string(), criterionText: z.string().nullable() })),
     risks: z.array(z.object({ text: z.string(), from: z.string() })),
-    summary: z.object({ total: z.number(), proven: z.number(), claimed: z.number(), failed: z.number(), notChecked: z.number() }),
+    summary: z.object({ total: z.number(), proven: z.number(), passed: z.number().default(0), claimed: z.number(), failed: z.number(), notChecked: z.number() }),
     ci: z.object({ state: tolerantEnum(['not_used', 'no_target', 'not_connected', 'error', 'read'], 'error'), error: z.string().nullable() }),
+    device: evidenceDeviceSchema.nullable().default(null),
     canAdd: z.boolean(),
   }),
 );
@@ -153,5 +159,5 @@ export type AddEvidenceFields = z.infer<typeof addEvidenceFieldsSchema>;
 
 export function evidenceSummary(criteria: readonly Pick<EvidenceCriterion, 'status'>[]): EvidenceSummary {
   const count = (status: CriterionStatus) => criteria.filter((c) => c.status === status).length;
-  return { total: criteria.length, proven: count('proven'), claimed: count('claimed'), failed: count('failed'), notChecked: count('not_checked') };
+  return { total: criteria.length, proven: count('proven'), passed: count('passed'), claimed: count('claimed'), failed: count('failed'), notChecked: count('not_checked') };
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { errorMessage, type ProjectRepo, type RepoEnvironment } from '@hive/contracts';
 import { useUnsavedPart, type ProjectSlotProps } from '@/shell';
-import { Button, Field, Input, Spinner, Switch, toast } from '@/ui';
+import { Button, Field, Input, Spinner, Switch, Textarea, toast } from '@/ui';
 import { useDeviceRepos } from './api';
 import { EnvironmentCommands } from './EnvironmentCommands';
 import { environmentDraft, readEnvironmentDraft, useChangeEnvironment, useEnvironments, type EnvironmentDraftField } from './environments';
@@ -120,6 +120,9 @@ function EnvironmentForm({ repoId, environment, onDone }: { repoId: string; envi
       </div>
       <Field label={t('variables')} help={t('variablesHelp')} error={invalid.has('variables') && t('error.variables')}>
         {(p) => <Input {...p} {...input('variables')} placeholder="API_URL API_KEY" />}
+      </Field>
+      <Field label={t('checks')} help={t('checksHelp')} error={invalid.has('checks') && t('error.checks')}>
+        {(p) => <Textarea {...p} {...input('checks')} rows={3} placeholder="tests: npm test" />}
       </Field>
       <div className="flex items-start gap-3">
         <Switch checked={draft.browser} onChange={(browser) => setDraft((d) => ({ ...d, browser }))} label={t('browser')} />

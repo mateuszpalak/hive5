@@ -57,6 +57,11 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   `RunnersService.checkInBrowser(runId, request)` (`browser.ts`) verifies the switch, the owner's current consent,
   the fingerprint the run started with, the state and the device before it asks; `browser-asks.ts` collects the
   screenshots of one request from that device only. Every refusal has a reason.
+- **Commands for evidence (PLQ-1003, D239, HIVE5-CORE §23)**, migration 848. `checks` on the environment (up to 5 named
+  commands) is part of the fingerprint only when there are any. `RunnersService.runCommandChecks(runId, names, files)`
+  (`command-checks.ts`) uses the current environment and the current consent of the device's owner; jobs for agents
+  never carry the commands. An answer counts only for a question the server asked and only from the device it asked
+  (`device-asks.ts` keeps both kinds of questions).
 - **Live preview (PLQ-913, D194, HIVE5-CORE §22)**, `preview/`, kept in memory (a restart closes every preview).
   - `address.ts`: `HIVE_PREVIEW_URL`, refused when it shares a site with `HIVE_BASE_URL` or a CORS origin; every
     opened preview gets a random host name that is never used again.
