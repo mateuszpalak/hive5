@@ -34,3 +34,12 @@ export function useAddEvidence(runId: Id) {
     onError: () => void qc.invalidateQueries({ queryKey: evidenceKey(runId) }),
   });
 }
+
+export function useRunCommandChecks(runId: Id) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (versionId: Id) => api.post(`${evidencePath(runId)}/commands`, { versionId }, evidencePackResponseSchema),
+    onSuccess: ({ pack }) => qc.setQueryData(evidenceKey(runId), pack),
+    onError: () => void qc.invalidateQueries({ queryKey: evidenceKey(runId) }),
+  });
+}

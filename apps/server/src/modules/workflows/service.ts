@@ -57,7 +57,7 @@ export async function readCatalogWorkflowFile(path: string, log: { warn(obj: obj
 async function evidencePackForViewer(ctx: ModuleContext, engine: WorkflowEngine, { runId, viewerId }: { runId: Id; viewerId: Id }): Promise<EvidencePack | null> {
   const run = await store.getRunRow(ctx.db, runId);
   if (!run || !(await ctx.auth.getOrgRole(viewerId, run.orgId)) || !(await isRunParticipant(ctx, run, viewerId))) return null;
-  return engine.evidencePack(run);
+  return engine.evidencePack(run, viewerId);
 }
 
 async function gateCardsOfTask(ctx: ModuleContext, engine: WorkflowEngine, taskId: Id): Promise<GateCardEntry[]> {

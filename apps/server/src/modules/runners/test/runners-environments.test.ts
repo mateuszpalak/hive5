@@ -408,3 +408,103 @@ describe('browser checks (PLQ-912, D189)', () => {
     expect(asked).toEqual([]);
   });
 });
+
+describe('commands for evidence (PLQ-1003, D239)', () => {
+  const CHECKS = [
+    { name: 'tests', command: 'npm test' },
+    { name: 'types', command: 'npx tsc' },
+  ];
+  const FILES = { cwd: '/work/web', commit: 'a'.repeat(40), tree: 'b'.repeat(40), network: null };
+  const answered = (commit = FILES.commit) => ({ commit, commands: [{ name: 'tests', reason: null, exitCode: 0, output: 'ok', durationMs: 5 }] });
+  type Asked = { t: string; requestId: string } & Record<string, unknown>;
+
+  async function runWith(features: readonly RunnerFeature[] = RUNNER_FEATURES): Promise<{ runId: string; asked: Asked[] }> {
+    await connect(features);
+    const asked: Asked[] = [];
+    ws!.on('message', (raw) => {
+      const msg = JSON.parse(raw.toString()) as Asked;
+      if (msg.t === 'command.check') asked.push(msg);
+    });
+    const job = await insertRun(crypto.randomUUID());
+    await start(job);
+    return { runId: job.runId, asked };
+  }
+  const check = (runId: string, names = ['tests']) => t.services.runners.runCommandChecks(runId, names, FILES);
+
+  it('is part of the consent, and a job for the agent does not carry the commands', async () => {
+    await api('PUT', environmentUrl(), admin, COMMANDS);
+    await allow();
+    const without = (await shownTo(member)).fingerprint;
+    await api('PUT', environmentUrl(), admin, { ...COMMANDS, checks: CHECKS });
+    expect(await shownTo(member)).toMatchObject({ checks: CHECKS, allowedOnMyDevices: false });
+    const { runId } = await runWith();
+    expect(await check(runId)).toMatchObject({ ok: false });
+    await allow();
+    const jobs = await connect(RUNNER_FEATURES);
+    await start(await insertRun(crypto.randomUUID()));
+    expect(JSON.stringify((await until(() => jobs[0] ?? null)).environment)).not.toContain('npx tsc');
+    await api('PUT', environmentUrl(), admin, COMMANDS);
+    expect((await shownTo(member)).fingerprint, 'environments without commands keep the consent they had').toBe(without);
+    for (const checks of [
+      [CHECKS[0], { name: 'TESTS', command: 'x' }],
+      [{ name: '(x)', command: 'x' }],
+      [{ name: 'x', command: '' }],
+      Array.from({ length: 6 }, (_, i) => ({ name: `c${i}`, command: 'x' })),
+    ])
+      expect((await api('PUT', environmentUrl(), admin, { ...COMMANDS, checks })).status).toBe(400);
+  });
+
+  it('asks the device of the run with the saved commands and takes one answer to its own question', async () => {
+    await api('PUT', environmentUrl(), admin, { ...COMMANDS, checks: CHECKS });
+    await allow();
+    const { runId, asked } = await runWith();
+    expect(await t.services.runners.commandCheckDevice(runId)).toEqual({ deviceId, ownerId: member.user.id, ownerName: 'Ben', commands: CHECKS, blocker: null });
+    const answer = check(runId);
+    const question = await until(() => asked[0] ?? null);
+    expect(question).toMatchObject({ ...FILES, repoId, setup: 'npm ci', variables: ['API_KEY'], commands: [CHECKS[0]], sandbox: { enabled: expect.any(Boolean) } });
+    ws!.send(JSON.stringify({ t: 'command.result', requestId: 'cmd_other', result: answered() }));
+    ws!.send(JSON.stringify({ t: 'command.result', requestId: question.requestId, result: answered() }));
+    ws!.send(JSON.stringify({ t: 'command.result', requestId: question.requestId, result: { ...answered(), commands: [] } }));
+    expect(await answer).toEqual({ ok: true, result: answered() });
+
+    const wrong = check(runId);
+    ws!.send(JSON.stringify({ t: 'command.result', requestId: (await until(() => asked[1] ?? null)).requestId, result: answered('c'.repeat(40)) }));
+    expect(await wrong).toMatchObject({ ok: false, reason: 'no_files' });
+    const refused = check(runId);
+    ws!.send(JSON.stringify({ t: 'command.result', requestId: (await until(() => asked[2] ?? null)).requestId, error: { code: 'setup_failed', message: 'exit code 1', output: 'npm error' } }));
+    expect(await refused).toEqual({ ok: false, reason: 'setup_failed', detail: 'exit code 1', output: 'npm error' });
+  });
+
+  it('takes no answer from another device', async () => {
+    const { runId, asked } = await runWith();
+    const other = (await api<RegisterDeviceResponse>('POST', '/runners/devices', stranger, { name: 'Other', os: 'linux' })).body;
+    const address = t.app.server.address();
+    const socket = new WebSocket(`ws://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}/ws/runner`, { headers: { authorization: `Bearer ${other.token}` } });
+    await new Promise((resolve) => socket.once('open', resolve));
+    socket.send(JSON.stringify({ t: 'hello', runnerVersion: '0.1.3', os: 'linux', protocol: 2, features: RUNNER_FEATURES }));
+    await until(() => t.services.runners.supportsFeature(other.device.id, 'command_checks'));
+    const answer = check(runId);
+    const { requestId } = await until(() => asked[0] ?? null);
+    socket.send(JSON.stringify({ t: 'command.result', requestId, result: { ...answered(), commands: [] } }));
+    await new Promise((r) => setTimeout(r, 100));
+    ws!.send(JSON.stringify({ t: 'command.result', requestId, result: answered() }));
+    expect(await answer).toEqual({ ok: true, result: answered() });
+    socket.close();
+  });
+
+  it('says why it cannot run: unknown name, older device, lost connection, consent withdrawn', async () => {
+    const old = await runWith(RUNNER_FEATURES.filter((f) => f !== 'command_checks'));
+    expect((await t.services.runners.commandCheckDevice(old.runId))!.blocker).toBe('device_outdated');
+    expect(await check(old.runId)).toMatchObject({ ok: false, reason: 'device_outdated' });
+    const { runId, asked } = await runWith();
+    expect(await check(runId, ['tests', 'absent'])).toMatchObject({ ok: false, reason: 'unknown_name' });
+    const cut = check(runId);
+    await until(() => asked[0] ?? null);
+    ws!.close();
+    expect(await cut).toMatchObject({ ok: false, reason: 'interrupted' });
+    await until(async () => (await t.services.runners.commandCheckDevice(runId))!.blocker === 'offline');
+    await api('DELETE', `${environmentUrl()}/consent`, member);
+    expect(await check(runId)).toMatchObject({ ok: false, reason: 'needs_consent' });
+    expect(await t.services.runners.commandCheckDevice((await insertRun(null)).runId)).toBeNull();
+  });
+});

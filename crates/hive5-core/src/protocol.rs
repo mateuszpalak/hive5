@@ -42,6 +42,7 @@ pub const CAPABILITIES: &[&str] = &[
     "environments",
     "browser",
     "preview",
+    "command-checks",
 ];
 
 pub const SERVER_CONTRACT_REVISION: u32 = 1;

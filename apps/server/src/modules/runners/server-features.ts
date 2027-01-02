@@ -34,4 +34,5 @@ export const SERVER_RUNNER_FEATURES: RunnerFeature[] = [
   'browser_recording',
   'preview',
   'self_update',
+  'command_checks',
 ];

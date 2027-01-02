@@ -63,12 +63,23 @@ export interface EnvironmentDraft {
   healthPath: string;
   variables: string;
   browser: boolean;
+  checks: string;
+}
+
+const checkLines = (checks: RepoEnvironmentCommands['checks']): string => checks.map((c) => `${c.name}: ${c.command}`).join('\n');
+
+function readCheckLines(text: string): { name: string; command: string }[] {
+  const lines = text.split('\n').filter((line) => line.trim());
+  return lines.map((line) => {
+    const colon = line.indexOf(':');
+    return colon < 0 ? { name: '', command: line.trim() } : { name: line.slice(0, colon).trim(), command: line.slice(colon + 1).trim() };
+  });
 }
 
 export function environmentDraft(e: RepoEnvironment | null): EnvironmentDraft {
   return e
-    ? { setup: e.setup ?? '', start: e.start, port: String(e.port), healthPath: e.healthPath, variables: e.variables.join(' '), browser: e.browser }
-    : { setup: '', start: '', port: '3000', healthPath: '/', variables: '', browser: false };
+    ? { setup: e.setup ?? '', start: e.start, port: String(e.port), healthPath: e.healthPath, variables: e.variables.join(' '), browser: e.browser, checks: checkLines(e.checks) }
+    : { setup: '', start: '', port: '3000', healthPath: '/', variables: '', browser: false, checks: '' };
 }
 
 export type EnvironmentDraftField = keyof EnvironmentDraft;
@@ -81,6 +92,7 @@ export function readEnvironmentDraft(draft: EnvironmentDraft): { commands: RepoE
     healthPath: draft.healthPath.trim() || '/',
     variables: draft.variables.split(/[\s,]+/).filter(Boolean),
     browser: draft.browser,
+    checks: readCheckLines(draft.checks),
   });
   return parsed.success ? { commands: parsed.data } : { invalid: new Set(parsed.error.issues.map((i) => i.path[0] as EnvironmentDraftField)) };
 }

@@ -116,6 +116,7 @@ impl Runner {
             "orca.handoff" => self.on_orca_handoff(v),
             "review.git" => self.on_review_git(v),
             "preview.open" | "preview.connect" | "preview.close" => self.on_preview(t, &run_id, v),
+            "command.check" => self.on_command_check(v),
             "browser.check" => self.on_browser_check(run_id, v),
             "local.attach" | "local.input" | "local.resize" | "local.detach" => self.on_live(t, v),
             "error" => tracing::warn!(code = ?v.get("code"), message = ?v.get("message"), "runner: server error"),
@@ -324,8 +325,7 @@ impl Runner {
             return;
         }
         let cwd = v.get("cwd").and_then(Value::as_str).unwrap_or("").to_string();
-        let cfg = RunnerConfig::load(&self.d.paths);
-        let mapped: Vec<String> = cfg.projects.values().chain(cfg.repos.values()).cloned().collect();
+        let mapped = mapped_folders(&self.d.paths);
         let (tx, v, scratch) = (self.ws_tx.clone(), v.clone(), self.d.paths.review_scratch());
         tokio::spawn(async move {
             let answer = match review_cwd(&cwd, &mapped) {
@@ -395,7 +395,12 @@ fn judge_code(e: &RpcError) -> &'static str {
     }
 }
 
-fn review_cwd(cwd: &str, mapped: &[String]) -> Option<PathBuf> {
+pub(super) fn mapped_folders(paths: &crate::paths::Paths) -> Vec<String> {
+    let cfg = RunnerConfig::load(paths);
+    cfg.projects.values().chain(cfg.repos.values()).cloned().collect()
+}
+
+pub(super) fn review_cwd(cwd: &str, mapped: &[String]) -> Option<PathBuf> {
     let want = crate::review_git::canonical(cwd)?;
     mapped.iter().filter_map(|m| crate::review_git::canonical(m)).find(|m| *m == want)
 }

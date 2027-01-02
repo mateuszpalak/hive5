@@ -28,6 +28,7 @@ export const CORE_CAPABILITIES = [
   'environments',
   'browser',
   'preview',
+  'command-checks',
 ] as const;
 export type CoreCapability = (typeof CORE_CAPABILITIES)[number];
 

@@ -225,7 +225,8 @@ impl Runner {
             "environments",
             "browser",
             "browser_recording",
-            "preview"
+            "preview",
+            "command_checks"
         ]);
         if let Some(features) = mine["features"].as_array_mut().filter(|_| self.self_update.supported()) {
             features.push(json!(crate::runner::self_update::FEATURE));

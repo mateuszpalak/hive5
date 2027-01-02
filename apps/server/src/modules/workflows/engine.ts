@@ -96,8 +96,8 @@ export class WorkflowEngine {
     return setGateCriterion(this.#core, input);
   }
 
-  async evidencePack(run: RunRow): Promise<EvidencePack | null> {
-    return buildEvidencePack(this.#core.ctx, this.#core.ci, run, await this.graphFor(run.workflowId, run.workflowVersion));
+  async evidencePack(run: RunRow, viewerId: Id | null = null): Promise<EvidencePack | null> {
+    return buildEvidencePack(this.#core.ctx, this.#core.ci, run, await this.graphFor(run.workflowId, run.workflowVersion), viewerId);
   }
 
   pullRequests(run: RunRow, role: OrgRole, skip?: ReadonlySet<Id>): Promise<RunPullRequest[]> {

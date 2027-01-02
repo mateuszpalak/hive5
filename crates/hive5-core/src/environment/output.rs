@@ -26,7 +26,7 @@ fn redact_one(text: &mut Vec<char>, name: &str, value: &str) {
     *text = out;
 }
 
-pub(super) fn shown(lines: &[String], values: &BTreeMap<String, String>) -> Option<String> {
+pub(crate) fn shown(lines: &[String], values: &BTreeMap<String, String>) -> Option<String> {
     let mut text: Vec<char> = lines.join("\n").chars().collect();
     let mut longest_first: Vec<_> = values.iter().collect();
     longest_first.sort_by_key(|(_, value)| std::cmp::Reverse(value.len()));

@@ -162,6 +162,8 @@ export class FakeDevices {
       runEnvironment: async () => null,
       offersBrowser: async () => false,
       checkInBrowser: async () => ({ ok: false, reason: 'not_enabled', detail: 'No environment in this test' }),
+      commandCheckDevice: async () => null,
+      runCommandChecks: async () => ({ ok: false, reason: 'unknown_name', detail: 'No environment in this test', output: null }),
       environmentTrial: async () => ({ configured: false, outcome: null }),
     };
   }

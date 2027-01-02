@@ -587,6 +587,15 @@ async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server:
 }
 
 pub(super) fn planned_isolation(d: &Daemon, job: &Job, codex: bool) -> Result<(IsolationOptions, Vec<String>), String> {
+    isolation_under(d, job.sandbox.as_ref(), job_isolation(job).and_then(|o| o.network), codex)
+}
+
+pub(super) fn isolation_under(
+    d: &Daemon,
+    sandbox: Option<&crate::runner::sandbox::JobSandbox>,
+    network: Option<crate::types::NetworkOption>,
+    codex: bool,
+) -> Result<(IsolationOptions, Vec<String>), String> {
     let roots = d.workspace_roots();
     let home = d.daemon_env.get("HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
     let env = crate::runner::sandbox::Env {
@@ -598,8 +607,8 @@ pub(super) fn planned_isolation(d: &Daemon, job: &Job, codex: bool) -> Result<(I
         state: &d.paths.state,
         codex,
     };
-    let (isolation, notices) = crate::runner::sandbox::plan(job.sandbox.as_ref(), &env)?;
-    Ok((IsolationOptions { network: job_isolation(job).and_then(|o| o.network), ..isolation }, notices))
+    let (isolation, notices) = crate::runner::sandbox::plan(sandbox, &env)?;
+    Ok((IsolationOptions { network, ..isolation }, notices))
 }
 
 const JOB_ALLOWED_TOOL_PREFIX: &str = "mcp__hive__";

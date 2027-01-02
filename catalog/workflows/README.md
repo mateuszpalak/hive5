@@ -44,7 +44,8 @@ Every node has `data.label` (the name on the diagram). The other fields:
 `evidence: { "criteria": "<document>" }` turns on the evidence pack (D185): on the `agent` step that checks the
 result, Hive5 gives the agent the acceptance criteria of that document and records its answer for each; on
 an `approval` step the gate opens with the pack. The document is the artifact key an earlier step writes and an
-earlier gate requires. Criteria are lines such as `- **AC-1**: text`, optionally ending with `(CI: check name)`.
+earlier gate requires. Criteria are lines such as `- **AC-1**: text`, optionally ending with `(CI: check name)`
+or `(Device: command name)`, a command an admin named in the project environment (D239).
 
 A gate that requires an artifact of type `prd` opens with a review of that document: its open questions
 (`- **Q-1**: text`, an indented `Why:` line and indented options, one marked `(suggested)`), what changed since

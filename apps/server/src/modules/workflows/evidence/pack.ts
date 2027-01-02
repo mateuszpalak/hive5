@@ -18,6 +18,7 @@ import * as store from '../store.ts';
 import type { RunRow, StepRow } from '../types.ts';
 import { wireBrowserCheck } from './browser.ts';
 import { listBrowserChecks } from './browser-store.ts';
+import { namedCommands, readCommandEvidence } from './commands.ts';
 import { readEvidenceCi, type EvidenceCi } from './ci.ts';
 import { evidenceCriteriaName, graphCriteriaName } from './config.ts';
 import { duplicateIds, parseCriteria, type ParsedCriterion } from './criteria.ts';
@@ -84,7 +85,7 @@ function risksOf(graph: WorkflowGraph, steps: readonly StepRow[]): EvidenceRisk[
 
 const usesCi = (criteria: readonly ParsedCriterion[], rows: readonly EvidenceRow[]) => criteria.some((c) => c.ciCheck) || rows.some((r) => r.proofs.some((p) => p.kind === 'ci'));
 
-export async function buildEvidencePack(ctx: ModuleContext, cache: CiStatusCache, run: RunRow, graph: WorkflowGraph): Promise<EvidencePack | null> {
+export async function buildEvidencePack(ctx: ModuleContext, cache: CiStatusCache, run: RunRow, graph: WorkflowGraph, viewerId: Id | null): Promise<EvidencePack | null> {
   const name = graphCriteriaName(graph);
   if (!name) return null;
   const { db } = ctx;
@@ -100,6 +101,8 @@ export async function buildEvidencePack(ctx: ModuleContext, cache: CiStatusCache
   const doc = approved[0] ?? null;
   const parsed = parseCriteria((doc ?? latest)?.body ?? '');
   const ci = await readEvidenceCi(ctx, cache, { db, run, steps, version, used: usesCi(parsed, rows) });
+  const open = !TERMINAL.has(run.status);
+  const commands = await readCommandEvidence(ctx, { run, names: namedCommands(parsed), approved: doc !== null, version, viewerId, open });
   const people = new Set(rows.flatMap((r) => r.createdBy ?? []));
   const names = new Map(people.size ? (await ctx.identity.listMembers(run.orgId)).filter((m) => people.has(m.userId)).map((m) => [m.userId, m.user.name]) : []);
   const context: EntryContext = { runId: run.id, version, latestStepIds: new Set(steps.map((s) => s.id)), files: new Map(files.map((f) => [f.id, f])), names, ci };
@@ -109,7 +112,8 @@ export async function buildEvidencePack(ctx: ModuleContext, cache: CiStatusCache
     const entries = rows.filter((r) => r.criterionKey === c.key).map((r) => wireEntry(r, context));
     const browserChecks = checks.filter((b) => b.criterionKey === c.key).map((b) => wireBrowserCheck(b, checkContext));
     const ciCheck = c.ciCheck ? ci.proof(c.ciCheck) : null;
-    return { key: c.key, id: c.id, text: c.text, ...criterionVerdict(entries, ciCheck, browserChecks), ciCheck, entries, browserChecks };
+    const commandCheck = (c.deviceCheck && commands?.check(c.deviceCheck)) || null;
+    return { key: c.key, id: c.id, text: c.text, ...criterionVerdict(entries, ciCheck, browserChecks, commandCheck), ciCheck, entries, browserChecks, commandCheck };
   });
   return {
     runId: run.id,
@@ -127,6 +131,7 @@ export async function buildEvidencePack(ctx: ModuleContext, cache: CiStatusCache
     risks: risksOf(graph, steps),
     summary: evidenceSummary(criteria),
     ci: ci.summary,
-    canAdd: !TERMINAL.has(run.status),
+    device: commands?.device ?? null,
+    canAdd: open,
   };
 }

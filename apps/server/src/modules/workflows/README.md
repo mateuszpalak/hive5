@@ -234,8 +234,13 @@ records the answer; on a gate it shows the pack. One document per workflow (`evi
 - Other modules read `ctx.services.workflows.evidencePack({ runId, viewerId })`: `null` without the setting or
   for a viewer who is not a participant. `summary` has the counts. `workflow.evidence.changed` says when to reload.
 
-Known gaps: nothing produces the `device` source (it needs a command that the daemon runs for the server outside
-the agent's session and whose exit code and commit it records); agents attach only screenshots and recordings of browser checks; a change made
+- `commands.ts` + `command-store.ts` (D239): `(Device: name)` at the end of a criterion names a command of the project
+  environment. `POST /runs/:id/evidence/commands` starts the named ones on the device that made the result: only for an
+  approved document, the current version, and a click of the device's owner. Rows are kept per attempt and written only
+  by the server while they are open; a restart ends open ones as `interrupted`. Exit code 0 is the status `passed`,
+  which is not `proven`. An older version or a changed command does not count.
+
+Known gaps: agents attach only screenshots and recordings of browser checks; a change made
 outside Hive5 creates no result version; the editor has no field for the setting.
 
 ## Requirements document at a gate (PLQ-978, D7)

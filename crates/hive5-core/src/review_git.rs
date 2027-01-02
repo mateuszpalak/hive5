@@ -23,6 +23,8 @@ const HARDEN: [&str; 10] =
 const MAX_FILTER_KEYS: usize = 4096;
 const MAX_STDERR_BYTES: usize = 64 * 1024;
 const FILTER_KEYS: &str = r"^filter\..*\.(clean|smudge|process|required)$";
+const BYTES_AS_STORED: &str = "* -text -filter -ident -working-tree-encoding\n";
+const SUBMODULE_MODE: &str = "160000 ";
 const SAFE_DIFF: [&str; 5] = ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "-M"];
 
 /// One `review.git` request (`op` names it; field names as on the wire).
@@ -567,6 +569,36 @@ impl Repo {
         let iso = self.isolate().await?;
         let index = iso.git_dir.join("index");
         iso.run(&["read-tree", "-u", "--reset", sha], &index).await.map(|_| ())
+    }
+
+    pub async fn write_verified_copy(&self, commit: &str, tree: &str, folder: &Path) -> Result<(), String> {
+        check_sha(commit, "commit")?;
+        check_sha(tree, "tree")?;
+        let of_commit = self.run(&["rev-parse", "--verify", "--end-of-options", &format!("{commit}^{{tree}}")], &[]).await;
+        if of_commit.map_err(|_| "This version is not on the device".to_string())? != tree {
+            return Err("The commit does not hold the files of this version".into());
+        }
+        let mut iso = self.isolate().await?;
+        iso.git.cwd = folder.to_path_buf();
+        for (key, value) in &mut iso.git.env {
+            if key == "GIT_WORK_TREE" {
+                *value = folder.to_string_lossy().into_owned();
+            }
+        }
+        std::fs::write(iso.scratch.0.join("info").join("attributes"), BYTES_AS_STORED).map_err(|e| format!("Cannot prepare git: {e}"))?;
+        let written = iso.scratch.0.join("copy.index");
+        iso.run(&["read-tree", "-u", "--reset", tree], &written).await?;
+        let listing = iso.run(&["ls-files", "--stage", "-z"], &written).await?;
+        let read_back = iso.scratch.0.join("verify.index");
+        iso.run(&["add", "-A", "-f", "--", "."], &read_back).await?;
+        for submodule in listing.split('\0').filter_map(|entry| entry.strip_prefix(SUBMODULE_MODE)) {
+            let Some((sha, path)) = submodule.split_once(" 0\t") else { continue };
+            iso.run(&["update-index", "--add", "--cacheinfo", &format!("160000,{sha},{path}")], &read_back).await?;
+        }
+        if iso.run(&["write-tree"], &read_back).await? != tree {
+            return Err("The files of this version on the device do not match their checksums".into());
+        }
+        Ok(())
     }
 
     async fn skip_worktree_paths(&self) -> Vec<String> {

@@ -46,7 +46,8 @@
             "runner-max-runs",
             "environments",
             "browser",
-            "preview"
+            "preview",
+            "command-checks"
           ]
         }
       }

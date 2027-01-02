@@ -21,6 +21,7 @@ import type {
   MarketplaceService,
   Message,
   ResultVersionRef,
+  VersionFiles,
   RunAgentOptions,
   Task,
   TaskConversation,
@@ -77,7 +78,10 @@ function fakeRunModel(options: RunAgentOptions, agent: Agent | undefined): Pick<
   return { provider, model, reviewer: { spec, provider, model, reason: spec.kind === 'model' ? 'model' : 'other_provider', authors: options.context?.authorModels ?? [], skipped: [] } };
 }
 
-export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' | 'getAgentBySlug' | 'listAgents' | 'getRun' | 'recordDecision' | 'checkFlowBudget' | 'latestResultVersion'> {
+export class FakeAgents implements Pick<
+  AgentsService,
+  'runAgent' | 'getAgent' | 'getAgentBySlug' | 'listAgents' | 'getRun' | 'recordDecision' | 'checkFlowBudget' | 'latestResultVersion' | 'filesOfVersion'
+> {
   agents: Agent[] = [];
   calls: { agentId: Id; options: RunAgentOptions; runId: Id }[] = [];
   runs = new Map<Id, AgentRun>();
@@ -89,6 +93,11 @@ export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' |
 
   async latestResultVersion(): Promise<ResultVersionRef | null> {
     return this.resultVersion;
+  }
+
+  async filesOfVersion(): Promise<VersionFiles | null> {
+    const v = this.resultVersion;
+    return v && { cwd: '/work/shop', commit: v.commitSha, tree: v.treeSha, network: null };
   }
 
   add(agent: Agent, behaviour: AgentBehaviour): Agent {

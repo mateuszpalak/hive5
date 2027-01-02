@@ -229,9 +229,12 @@ describe('how a continuation runs', () => {
     const [rev] = await t.db<{ id: Id }[]>`
       INSERT INTO agent_result_reviews (org_id, agent_id, workspace, base_sha, status)
       VALUES (${orgId}, ${agentId}, ${workspace}, ${git(['rev-parse', 'HEAD'], repoDir)}, 'pending') RETURNING id`;
-    await t.db`
+    const [version] = await t.db<{ id: Id }[]>`
       INSERT INTO agent_result_versions (review_id, org_id, version, run_id, commit_sha, tree_sha, status)
-      VALUES (${rev!.id}, ${orgId}, 1, ${runId}, ${git(['rev-parse', 'HEAD'], repoDir)}, ${git(['rev-parse', 'HEAD^{tree}'], repoDir)}, 'pending')`;
+      VALUES (${rev!.id}, ${orgId}, 1, ${runId}, ${git(['rev-parse', 'HEAD'], repoDir)}, ${git(['rev-parse', 'HEAD^{tree}'], repoDir)}, 'pending') RETURNING id`;
+    const files = { cwd: repoDir, commit: git(['rev-parse', 'HEAD'], repoDir), tree: git(['rev-parse', 'HEAD^{tree}'], repoDir) };
+    expect(await t.services.agents.filesOfVersion({ orgId, versionId: version!.id })).toMatchObject(files);
+    expect(await t.services.agents.filesOfVersion({ orgId: crypto.randomUUID(), versionId: version!.id })).toBeNull();
     const res = await continueRun(bartek.token, runId, { text: 'Use uppercase' });
     expect(res.status).toBe(201);
     expect(res.body.mode).toBe('revise');

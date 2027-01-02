@@ -3,6 +3,7 @@ import type { ModuleContext, ModuleManifestInput } from '../../sdk.ts';
 import './types.ts';
 import { workflowsDashboard } from './dashboard.ts';
 import { DeployWatcher } from './deploy/watch.ts';
+import { endInterruptedCommandChecks } from './evidence/command-store.ts';
 import { startEvidenceFileSweep } from './evidence/files.ts';
 import { registerRoutes } from './routes/index.ts';
 import { isRunParticipant } from './participants.ts';
@@ -92,6 +93,7 @@ export async function register(ctx: WorkflowsContext): Promise<void> {
 
   ctx.onReady(async () => {
     ctx.services.optional('dashboard')?.register(workflowsDashboard(ctx));
+    await endInterruptedCommandChecks(ctx.db);
     const resumed = await mod.engine.recover();
     const pollMs = ctx.settings.gatePollMs;
     if (pollMs > 0) mod.engine.startGatePolling(pollMs);

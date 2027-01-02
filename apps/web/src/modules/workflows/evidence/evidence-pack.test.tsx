@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { evidenceSummary, type EvidenceBrowserCheck, type EvidenceCriterion, type EvidenceEntry, type EvidencePack, type WorkflowNode } from '@hive/contracts';
+import { evidenceSummary, type EvidenceBrowserCheck, type EvidenceCommandCheck, type EvidenceCriterion, type EvidenceEntry, type EvidencePack, type WorkflowNode } from '@hive/contracts';
 import type { Approval, RunDetail, RunStep } from '../types';
 
 const get = vi.fn();
@@ -47,6 +47,7 @@ const criterion = (id: string, over: Partial<EvidenceCriterion>): EvidenceCriter
   ciCheck: null,
   entries: [],
   browserChecks: [],
+  commandCheck: null,
   ...over,
 });
 
@@ -80,6 +81,7 @@ const pack = (over: Partial<EvidencePack> = {}): EvidencePack => ({
   risks: [{ text: 'slow networks', from: 'QA' }],
   summary: evidenceSummary(criteria),
   ci: { state: 'not_used', error: null },
+  device: null,
   canAdd: true,
   ...over,
 });
@@ -223,5 +225,55 @@ describe('the evidence pack on a gate', () => {
     show(pack(), {});
     expect(get).not.toHaveBeenCalled();
     expect(screen.getByTestId('gate-decision')).toBeTruthy();
+  });
+});
+
+const commandCheck = (over: Partial<EvidenceCommandCheck>): EvidenceCommandCheck => ({
+  name: 'tests',
+  command: 'npm test',
+  state: 'finished',
+  reason: null,
+  detail: null,
+  exitCode: 0,
+  output: '12 passed',
+  commitSha: 'abcdef1234567',
+  version: 2,
+  attempt: 1,
+  outdated: false,
+  startedByName: 'Ola',
+  finishedAt: '2026-12-28T10:00:00.000Z',
+  ...over,
+});
+const device = { blocker: null, ownerName: 'Ola', canRun: true, running: false };
+
+describe('commands run by the device (PLQ-1003, D239)', () => {
+  it('shows the result with its version and never calls it proven', async () => {
+    const passed = [criterion('AC-1', { status: 'passed', source: 'device', commandCheck: commandCheck({ attempt: 2 }) })];
+    show(pack({ criteria: passed, summary: evidenceSummary(passed), device }));
+    const row = await screen.findByTestId('evidence-criterion');
+    expect(within(row).getByText('Przeszło na urządzeniu')).toBeTruthy();
+    for (const part of ['kod wyjścia 0', 'npm test', 'wersja v2, commit abcdef1', 'uruchamia: Ola', 'próba 2', '12 passed']) expect(row.textContent).toContain(part);
+    expect(row.textContent).not.toContain('według agenta');
+    expect(screen.getByTestId('evidence-summary').textContent).toBe('1 kryterium · 1 przeszło na urządzeniu · 0 z dowodem');
+  });
+
+  it('the owner of the device starts the commands for the version they look at', async () => {
+    const waiting = [criterion('AC-1', { commandCheck: commandCheck({ state: 'not_run', exitCode: null, output: null, version: null, attempt: 0 }) })];
+    show(pack({ criteria: waiting, device }));
+    post.mockResolvedValue({ pack: pack({ criteria: waiting, device: { ...device, canRun: false, running: true } }) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Uruchom polecenia na moim urządzeniu' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/workflows/runs/r1/evidence/commands', { versionId: pack().version!.id }, expect.anything()));
+    expect(await screen.findByText(/uruchamia polecenia na czystej kopii/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Uruchom polecenia na moim urządzeniu' })).toBeNull();
+  });
+
+  it('says why nothing was checked, and who can start the commands', async () => {
+    const failed = [criterion('AC-1', { commandCheck: commandCheck({ reason: 'setup_failed', exitCode: null, outdated: true }) })];
+    show(pack({ criteria: failed, device: { ...device, canRun: false } }));
+    expect((await screen.findByTestId('evidence-command')).textContent).toMatch(/niesprawdzone, polecenie przygotowania.*Nieaktualne/);
+    expect(screen.getByTestId('evidence-device').textContent).toContain('właścicielem jest Ola');
+    cleanup();
+    show(pack({ criteria: failed, device: { ...device, canRun: false, blocker: 'needs_consent' } }));
+    expect((await screen.findByTestId('evidence-device')).textContent).toContain('nie dopuszcza jeszcze');
   });
 });

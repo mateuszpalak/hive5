@@ -1615,3 +1615,19 @@ a decision, add or move the path here.
 - `apps/server/src/modules/runners/updates.ts`
 - `apps/server/src/modules/runners/routes/updates.ts`
 - `apps/web/src/modules/runners/DeviceUpdate.tsx`
+
+## D239: The device runs named commands on a result and records how they ended
+
+- `crates/hive5-core/src/command_check/mod.rs`
+- `crates/hive5-core/src/command_check/copy.rs`
+- `crates/hive5-core/src/review_git.rs` (`write_verified_copy`)
+- `crates/hive5-core/src/runner/client/command_check.rs`
+- `packages/contracts/src/command-check.ts`
+- `apps/server/src/modules/runners/command-checks.ts`
+- `apps/server/src/modules/runners/environments-repo.ts` (`environmentFingerprint`, `checksOfRun`)
+- `apps/server/src/modules/agents/version-files.ts`
+- `apps/server/src/modules/workflows/evidence/commands.ts`
+- `apps/server/src/modules/workflows/evidence/command-store.ts`
+- `apps/server/src/modules/workflows/evidence/status.ts`
+- `apps/web/src/modules/workflows/evidence/CommandChecks.tsx`
+- `apps/web/src/modules/runners/ProjectEnvironments.tsx`

@@ -33,6 +33,7 @@ const ENVIRONMENT: RepoEnvironment = {
   healthPath: '/',
   variables: ['API_KEY'],
   browser: false,
+  checks: [],
   fingerprint: 'f1',
   updatedBy: { id: 'a', name: 'Ada' },
   updatedAt: '2026-12-28T08:00:00.000Z',
@@ -76,7 +77,9 @@ afterEach(() => {
 describe('project environments (PLQ-911, D182)', () => {
   it('reads the form the way the server does', () => {
     expect(readEnvironmentDraft({ ...environmentDraft(ENVIRONMENT), variables: 'A, B  C' })).toMatchObject({ commands: { setup: 'npm ci', port: 5173, variables: ['A', 'B', 'C'] } });
-    expect(readEnvironmentDraft({ setup: '', start: ' ', port: '80', healthPath: 'x', variables: 'PORT', browser: false })).toEqual({ invalid: new Set(['start', 'port', 'healthPath', 'variables']) });
+    expect(readEnvironmentDraft({ setup: '', start: ' ', port: '80', healthPath: 'x', variables: 'PORT', browser: false, checks: '' })).toEqual({
+      invalid: new Set(['start', 'port', 'healthPath', 'variables']),
+    });
   });
 
   it('an admin sets the commands of a repository of this project', async () => {
@@ -91,7 +94,11 @@ describe('project environments (PLQ-911, D182)', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Browser checks' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() =>
-      expect(put).toHaveBeenCalledWith('/api/runners/repos/r1/environment', { setup: null, start: 'npm start', port: 3000, healthPath: '/', variables: [], browser: true }, expect.anything()),
+      expect(put).toHaveBeenCalledWith(
+        '/api/runners/repos/r1/environment',
+        { setup: null, start: 'npm start', port: 3000, healthPath: '/', variables: [], browser: true, checks: [] },
+        expect.anything(),
+      ),
     );
   });
 
@@ -103,6 +110,21 @@ describe('project environments (PLQ-911, D182)', () => {
     expect(screen.getByText('off')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Allow on my devices/ }));
     await waitFor(() => expect(put).toHaveBeenCalledWith('/api/runners/repos/r1/environment/consent', { fingerprint: 'f1' }, expect.anything()));
+  });
+
+  it('reads one command for evidence per line and shows them to the device owner', async () => {
+    const checks = [
+      { name: 'tests', command: 'npm test -- --reporter=dot' },
+      { name: 'types', command: 'npx tsc --noEmit' },
+    ];
+    const draft = environmentDraft({ ...ENVIRONMENT, checks });
+    expect(draft.checks).toBe('tests: npm test -- --reporter=dot\ntypes: npx tsc --noEmit');
+    expect(readEnvironmentDraft({ ...draft, checks: `${draft.checks}\n\n` })).toMatchObject({ commands: { checks } });
+    for (const bad of ['npm test', 'tests: a\nTests: b', '(x): a', 'tests:']) expect(readEnvironmentDraft({ ...draft, checks: bad }), bad).toEqual({ invalid: new Set(['checks']) });
+    environments = [{ ...ENVIRONMENT, checks }];
+    show(<EnvironmentConsents />);
+    expect(await screen.findByText('For evidence: tests')).toBeTruthy();
+    expect(screen.getByText('npx tsc --noEmit')).toBeTruthy();
   });
 
   it('the device owner sees that the environment opens a browser', async () => {

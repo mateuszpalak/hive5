@@ -27,6 +27,10 @@ export const environmentMessages = defineMessages(
     healthHelp: 'The environment is ready when this path answers with status 2xx or 3xx.',
     variables: 'Names of variables',
     variablesHelp: 'Separated by spaces. Names only: each device owner stores the values on their own device.',
+    checks: 'Commands for evidence',
+    checksHelp:
+      'One per line as name: command, at most 5. A criterion in an approved document names one with (Device: name) at its end. The device then runs it on a clean copy of the result when its owner asks for it on the page of the run.',
+    checkNamed: 'For evidence: {name}',
     browser: 'Browser checks',
     browserHelp:
       'For applications with a user interface. The agent opens the application in an empty browser on the device, clicks, types and takes screenshots. It uses the Chrome, Chromium, Edge or Brave installed on the device, never the profile of a person. Changing this asks everyone to allow the environment again.',
@@ -36,10 +40,11 @@ export const environmentMessages = defineMessages(
     'error.port': 'Enter a port from 1024 to 65535',
     'error.health': 'Enter a path that starts with /',
     'error.variables': 'Use letters, digits and _. Names Hive5 reserves (such as PORT, PATH, DATABASE_URL, NODE_OPTIONS) are not allowed',
+    'error.checks': 'Write each line as name: command, at most 5, each name once. Names use letters without accents, digits, spaces and . _ -',
     noSetup: 'none',
     'consent.title': 'Project commands on my devices',
     'consent.description':
-      'When you pay for a run on a task, these commands start on your device, in the same sandbox and network rules as the agent. With browser checks on, the agent also opens the application in an empty browser on your device and its screenshots go to the people of the run. Allow only commands you have read.',
+      'When you pay for a run on a task, these commands start on your device, in the same sandbox and network rules as the agent. With browser checks on, the agent also opens the application in an empty browser on your device and its screenshots go to the people of the run. Commands for evidence run only when you start them on the page of a run, and the people of the run see the end of their output. Allow only commands you have read.',
     'consent.allowed': 'Allowed',
     'consent.notAllowed': 'Not allowed',
     'consent.allow': 'Allow on my devices',
@@ -103,6 +108,10 @@ export const environmentMessages = defineMessages(
     healthHelp: 'Środowisko jest gotowe, gdy ta ścieżka odpowiada statusem 2xx lub 3xx.',
     variables: 'Nazwy zmiennych',
     variablesHelp: 'Oddzielone spacjami. Tylko nazwy: wartości każdy właściciel zapisuje na swoim urządzeniu.',
+    checks: 'Polecenia do dowodów',
+    checksHelp:
+      'Po jednym w wierszu jako nazwa: polecenie, najwyżej 5. Kryterium w zatwierdzonym dokumencie wskazuje je zapisem (Device: nazwa) na końcu. Urządzenie uruchamia je na czystej kopii wyniku, gdy właściciel zleci to na stronie przebiegu.',
+    checkNamed: 'Do dowodów: {name}',
     browser: 'Sprawdzanie w przeglądarce',
     browserHelp:
       'Dla aplikacji z interfejsem. Agent otwiera aplikację w pustej przeglądarce na urządzeniu, klika, wpisuje tekst i robi zrzuty ekranu. Używa Chrome, Chromium, Edge lub Brave zainstalowanych na urządzeniu, nigdy profilu żadnej osoby. Po zmianie tego ustawienia każda osoba dopuszcza środowisko ponownie.',
@@ -112,10 +121,11 @@ export const environmentMessages = defineMessages(
     'error.port': 'Wpisz port od 1024 do 65535',
     'error.health': 'Wpisz ścieżkę zaczynającą się od /',
     'error.variables': 'Użyj liter, cyfr i _. Nazwy zastrzeżone przez Hive5 (np. PORT, PATH, DATABASE_URL, NODE_OPTIONS) są niedozwolone',
+    'error.checks': 'Zapisz każdy wiersz jako nazwa: polecenie, najwyżej 5, każda nazwa raz. W nazwie użyj liter bez polskich znaków, cyfr, spacji i . _ -',
     noSetup: 'brak',
     'consent.title': 'Polecenia projektów na moich urządzeniach',
     'consent.description':
-      'Gdy płacisz za przebieg przy zadaniu, te polecenia startują na Twoim urządzeniu, w tym samym sandboxie i z tymi samymi zasadami sieci co agent. Gdy sprawdzanie w przeglądarce jest włączone, agent otwiera też aplikację w pustej przeglądarce na Twoim urządzeniu, a zrzuty ekranu widzą uczestnicy przebiegu. Dopuszczaj tylko polecenia, które znasz.',
+      'Gdy płacisz za przebieg przy zadaniu, te polecenia startują na Twoim urządzeniu, w tym samym sandboxie i z tymi samymi zasadami sieci co agent. Gdy sprawdzanie w przeglądarce jest włączone, agent otwiera też aplikację w pustej przeglądarce na Twoim urządzeniu, a zrzuty ekranu widzą uczestnicy przebiegu. Polecenia do dowodów działają tylko wtedy, gdy uruchomisz je na stronie przebiegu, a koniec ich wyjścia widzą uczestnicy przebiegu. Dopuszczaj tylko polecenia, które znasz.',
     'consent.allowed': 'Dopuszczone',
     'consent.notAllowed': 'Niedopuszczone',
     'consent.allow': 'Dopuść na moich urządzeniach',

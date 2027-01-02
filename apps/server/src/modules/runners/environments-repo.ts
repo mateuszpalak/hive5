@@ -18,6 +18,14 @@ export interface RunConsent {
   consented: boolean;
 }
 
+export interface ChecksOfRun extends Pick<RepoEnvironmentCommands, 'setup' | 'variables' | 'checks'> {
+  deviceId: Id;
+  ownerId: Id;
+  ownerName: string;
+  repoId: Id;
+  consented: boolean;
+}
+
 interface RepoEnvironmentRow extends RepoEnvironmentCommands {
   repoId: Id;
   fingerprint: string;
@@ -29,7 +37,9 @@ interface RepoEnvironmentRow extends RepoEnvironmentCommands {
 
 export function environmentFingerprint(c: RepoEnvironmentCommands): string {
   return createHash('sha256')
-    .update(JSON.stringify([c.setup, c.start, c.port, c.healthPath, c.variables, ...(c.browser ? ['browser'] : [])]))
+    .update(
+      JSON.stringify([c.setup, c.start, c.port, c.healthPath, c.variables, ...(c.browser ? ['browser'] : []), ...(c.checks.length ? [{ checks: c.checks.map((x) => [x.name, x.command]) }] : [])]),
+    )
     .digest('hex');
 }
 
@@ -52,7 +62,7 @@ export class EnvironmentsRepo {
 
   async list(orgId: Id, userId: Id, repoId: Id | null = null): Promise<RepoEnvironment[]> {
     const rows = await this.#db<RepoEnvironmentRow[]>`
-      SELECT e.repo_id, e.setup, e.start, e.port, e.health_path, e.variables, e.browser, e.fingerprint, e.updated_at,
+      SELECT e.repo_id, e.setup, e.start, e.port, e.health_path, e.variables, e.browser, e.checks, e.fingerprint, e.updated_at,
              u.id AS editor_id, u.name AS editor_name, c.fingerprint AS consent
       FROM runner_repo_environments e
       LEFT JOIN users u ON u.id = e.updated_by
@@ -68,11 +78,11 @@ export class EnvironmentsRepo {
 
   async save(orgId: Id, repoId: Id, userId: Id, c: RepoEnvironmentCommands): Promise<void> {
     await this.#db`
-      INSERT INTO runner_repo_environments (repo_id, org_id, setup, start, port, health_path, variables, browser, fingerprint, updated_by)
-      VALUES (${repoId}, ${orgId}, ${c.setup}, ${c.start}, ${c.port}, ${c.healthPath}, ${c.variables}, ${c.browser}, ${environmentFingerprint(c)}, ${userId})
+      INSERT INTO runner_repo_environments (repo_id, org_id, setup, start, port, health_path, variables, browser, checks, fingerprint, updated_by)
+      VALUES (${repoId}, ${orgId}, ${c.setup}, ${c.start}, ${c.port}, ${c.healthPath}, ${c.variables}, ${c.browser}, ${this.#db.json(c.checks)}, ${environmentFingerprint(c)}, ${userId})
       ON CONFLICT (repo_id) DO UPDATE SET
         setup = excluded.setup, start = excluded.start, port = excluded.port, health_path = excluded.health_path,
-        variables = excluded.variables, browser = excluded.browser, fingerprint = excluded.fingerprint, updated_by = excluded.updated_by, updated_at = now()`;
+        variables = excluded.variables, browser = excluded.browser, checks = excluded.checks, fingerprint = excluded.fingerprint, updated_by = excluded.updated_by, updated_at = now()`;
   }
 
   async remove(orgId: Id, repoId: Id): Promise<boolean> {
@@ -130,6 +140,18 @@ export class EnvironmentsRepo {
       FROM runner_run_environments r
       JOIN runner_repo_environments e ON e.repo_id = r.repo_id AND e.org_id = r.org_id
       JOIN runner_devices d ON d.id = r.device_id AND d.revoked_at IS NULL
+      LEFT JOIN runner_environment_consents c ON c.repo_id = e.repo_id AND c.user_id = d.owner_id
+      WHERE r.run_id = ${runId}`;
+    return row ?? null;
+  }
+
+  async checksOfRun(runId: Id): Promise<ChecksOfRun | null> {
+    const [row] = await this.#db<ChecksOfRun[]>`
+      SELECT d.id AS device_id, d.owner_id, u.name AS owner_name, e.repo_id, e.setup, e.variables, e.checks, c.fingerprint IS NOT DISTINCT FROM e.fingerprint AS consented
+      FROM runner_run_environments r
+      JOIN runner_repo_environments e ON e.repo_id = r.repo_id AND e.org_id = r.org_id
+      JOIN runner_devices d ON d.id = r.device_id AND d.revoked_at IS NULL
+      JOIN users u ON u.id = d.owner_id
       LEFT JOIN runner_environment_consents c ON c.repo_id = e.repo_id AND c.user_id = d.owner_id
       WHERE r.run_id = ${runId}`;
     return row ?? null;

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { checkNameSchema, COMMAND_CHECK_LIMITS } from './command-check.ts';
 import type { Id, IsoDate } from './primitives.ts';
 
 export const ENVIRONMENT_LIMITS = { command: 2000, healthPath: 500, variables: 50, output: 8000 } as const;
@@ -57,6 +58,11 @@ export const repoEnvironmentCommandsSchema = z.object({
     .max(ENVIRONMENT_LIMITS.variables)
     .refine((names) => new Set(names).size === names.length),
   browser: z.boolean().default(false),
+  checks: z
+    .array(z.object({ name: checkNameSchema, command: commandSchema }))
+    .max(COMMAND_CHECK_LIMITS.commands)
+    .refine((checks) => new Set(checks.map((c) => c.name.toLowerCase())).size === checks.length)
+    .default([]),
 });
 export type RepoEnvironmentCommands = z.infer<typeof repoEnvironmentCommandsSchema>;
 
@@ -110,7 +116,7 @@ export type RunEnvironment = z.infer<typeof runEnvironmentSchema>;
 export const runEnvironmentResponseSchema = z.object({ environment: runEnvironmentSchema.nullable() });
 export type RunEnvironmentResponse = z.infer<typeof runEnvironmentResponseSchema>;
 
-export interface RunnerJobEnvironment extends RepoEnvironmentCommands {
+export interface RunnerJobEnvironment extends Omit<RepoEnvironmentCommands, 'checks'> {
   repoId: Id;
 }
 

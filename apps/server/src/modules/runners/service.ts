@@ -1,6 +1,7 @@
 import { DEFAULT_DEVICE_SANDBOX, contractIssues, deviceReviewResultSchemas, parseRunnerTarget, roleAtLeast, runnerJobSandbox, type RunnerJudgeOutcome, type RunnersService } from '@hive/contracts';
 import { DeviceRequestError } from '../../sdk.ts';
 import { checkInBrowser, offersBrowser } from './browser.ts';
+import { commandCheckDevice, runCommandChecks } from './command-checks.ts';
 import { jobEnvironment, runEnvironment } from './environments.ts';
 import type { RunnersRuntime } from './runtime.ts';
 
@@ -43,6 +44,8 @@ export function createRunnersService(rt: RunnersRuntime): RunnersService {
     runEnvironment: (runId) => runEnvironment(rt, runId),
     offersBrowser: (runId) => offersBrowser(rt, runId),
     checkInBrowser: (runId, request) => checkInBrowser(rt, runId, request),
+    commandCheckDevice: (runId) => commandCheckDevice(rt, runId),
+    runCommandChecks: (runId, names, files) => runCommandChecks(rt, runId, names, files),
     environmentTrial: (orgId, repoId) => rt.environments.trial(orgId, repoId),
     async judge(input) {
       const own = (await repo.ownIn(input.orgId, input.userId)).filter((d) => d.myDevice !== false && hub.isOnline(d.id));

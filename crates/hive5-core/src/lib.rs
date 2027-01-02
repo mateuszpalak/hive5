@@ -8,6 +8,7 @@ pub mod bus;
 pub mod cgroup;
 pub mod claude_history;
 pub mod client;
+pub mod command_check;
 pub mod config;
 pub mod daemon;
 pub mod egress;

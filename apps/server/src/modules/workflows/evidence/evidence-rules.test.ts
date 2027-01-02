@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CiChecksResult, EvidenceBrowserCheck, EvidenceEntry, WorkflowGraph } from '@hive/contracts';
+import type { CiChecksResult, EvidenceBrowserCheck, EvidenceCommandCheck, EvidenceEntry, WorkflowGraph } from '@hive/contracts';
 import { approvalChanges, validateGraph } from '../graph.ts';
 import { evidenceCiOf } from './ci.ts';
 import { duplicateIds, parseCriteria } from './criteria.ts';
@@ -38,6 +38,15 @@ describe('acceptance criteria of a document', () => {
     expect(brief('| ID | Text |\n|---|---|\n| AC-1 | works |')).toEqual([{ id: 'AC-1', text: 'works', ciCheck: null }]);
     expect(brief('- **AC-1**: works\n\n| AC-1 | e2e |')).toHaveLength(1);
     expect(brief('```\n- **AC-9**: an example\n```')).toEqual([]);
+  });
+
+  it('reads the command of the device and the CI check in any order, without changing the key', () => {
+    const marks = (line: string) => parseCriteria(`- **AC-1**: works ${line}`).map(({ key, text, ciCheck, deviceCheck }) => ({ key, text, ciCheck, deviceCheck }))[0];
+    const { key } = parseCriteria('- **AC-1**: works')[0]!;
+    expect(marks('(Device: tests)')).toEqual({ key, text: 'works', ciCheck: null, deviceCheck: 'tests' });
+    expect(marks('(CI: test (ubuntu, 26)) (device: tests).')).toEqual({ key, text: 'works', ciCheck: 'test (ubuntu, 26)', deviceCheck: 'tests' });
+    expect(marks('(Device: tests) (CI: test (ubuntu, 26))')).toEqual({ key, text: 'works', ciCheck: 'test (ubuntu, 26)', deviceCheck: 'tests' });
+    expect(marks('(Device: a) (Device: b)')).toMatchObject({ text: 'works (Device: a)', deviceCheck: 'b' });
   });
 
   it('keeps every criterion of a repeated id and changes the key with the text', () => {
@@ -225,5 +234,45 @@ describe('the evidence setting', () => {
   });
   it('is part of the gate settings that a change must show', () => {
     expect(approvalChanges(graph({ evidence: { criteria: 'prd' } }), graph({}))).toMatchObject([{ nodeId: 'g', fields: ['evidence'] }]);
+  });
+});
+
+describe('a command run by the device', () => {
+  const ran = (over: Partial<EvidenceCommandCheck> = {}): EvidenceCommandCheck => ({
+    name: 'tests',
+    command: 'npm test',
+    state: 'finished',
+    reason: null,
+    detail: null,
+    exitCode: 0,
+    output: null,
+    commitSha: 'c1',
+    version: 1,
+    attempt: 1,
+    outdated: false,
+    startedByName: 'Ola',
+    finishedAt: '2026-12-28T10:30:00.000Z',
+    ...over,
+  });
+  const verdict = (entries: EvidenceEntry[], check: EvidenceCommandCheck, ci: Parameters<typeof criterionVerdict>[1] = null) => criterionVerdict(entries, ci, [], check);
+
+  it('passes with its own word, below a person and CI, and above the word of the agent', () => {
+    expect(verdict([], ran())).toEqual({ status: 'passed', source: 'device', outdated: false });
+    expect(verdict([entry({})], ran())).toMatchObject({ status: 'passed', source: 'device' });
+    expect(verdict([], ran(), ciProof('success'))).toMatchObject({ status: 'proven', source: 'ci' });
+    expect(verdict([entry({ source: 'person' })], ran())).toMatchObject({ status: 'proven', source: 'person' });
+  });
+
+  it('a failure wins over the claim of the agent and CI until a person decides after it', () => {
+    const failed = ran({ exitCode: 1 });
+    expect(verdict([entry({ createdAt: later })], failed, ciProof('success'))).toMatchObject({ status: 'failed', source: 'device' });
+    expect(verdict([entry({ source: 'person' })], failed)).toMatchObject({ status: 'failed', source: 'device' });
+    expect(verdict([entry({ source: 'person', createdAt: later })], failed)).toMatchObject({ status: 'proven', source: 'person' });
+    expect(verdict([entry({ status: 'failed' })], ran())).toMatchObject({ status: 'failed', source: 'agent' });
+  });
+
+  it('counts for nothing while it runs, when it could not run, or for another version', () => {
+    for (const over of [{ state: 'running', exitCode: null }, { reason: 'timed_out', exitCode: null }, { outdated: true }, { outdated: true, exitCode: 1 }] as const)
+      expect(verdict([], ran(over)), JSON.stringify(over)).toMatchObject({ status: 'not_checked' });
   });
 });

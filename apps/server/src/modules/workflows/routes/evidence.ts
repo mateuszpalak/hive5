@@ -1,9 +1,10 @@
 import multipart from '@fastify/multipart';
-import { addEvidenceFieldsSchema, EVIDENCE_FILE_MAX_BYTES, EVIDENCE_NOTE_MAX, INLINE_IMAGE_MIME_TYPES } from '@hive/contracts';
+import { addEvidenceFieldsSchema, EVIDENCE_FILE_MAX_BYTES, EVIDENCE_NOTE_MAX, INLINE_IMAGE_MIME_TYPES, runCommandChecksBodySchema } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { badRequest, contentDisposition, HttpError, notFound, parseRange, parseRequest, requirePersonInApp, RequestValidationError, routeParams, SANDBOXED_FILE_CSP, sm } from '../../../sdk.ts';
 import { addPersonEvidence, assertCanAddEvidence } from '../evidence/add.ts';
+import { runEvidenceCommands } from '../evidence/commands.ts';
 import { EVIDENCE_FILES_NS, storeEvidenceFile, type StoredFile } from '../evidence/files.ts';
 import { getEvidenceFile } from '../evidence/store.ts';
 import { runParams, uuid, type WorkflowRoutes } from './context.ts';
@@ -49,7 +50,7 @@ export function registerEvidenceRoutes(rt: WorkflowRoutes): void {
 
   app.get('/runs/:runId/evidence', member, async (req) => {
     const { runId } = routeParams(req, runParams);
-    return { pack: await mod.engine.evidencePack(await loadParticipantRun(req, runId)) };
+    return { pack: await mod.engine.evidencePack(await loadParticipantRun(req, runId), auth.user(req).id) };
   });
 
   app.post('/runs/:runId/evidence', { ...member, config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
@@ -62,7 +63,18 @@ export function registerEvidenceRoutes(rt: WorkflowRoutes): void {
     const fields = parseRequest(addEvidenceFieldsSchema, { versionId: null, ...form.fields });
     await addPersonEvidence(ctx, { run, graph, userId: user.id, fields, file: form.file });
     reply.code(201);
-    return { pack: await mod.engine.evidencePack(run) };
+    return { pack: await mod.engine.evidencePack(run, user.id) };
+  });
+
+  app.post('/runs/:runId/evidence/commands', { ...member, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const { runId } = routeParams(req, runParams);
+    const user = requirePersonInApp(auth.user(req));
+    const run = await loadParticipantRun(req, runId);
+    const graph = await mod.engine.graphFor(run.workflowId, run.workflowVersion);
+    const { versionId } = parseRequest(runCommandChecksBodySchema, req.body);
+    await runEvidenceCommands(ctx, { run, graph, user: { id: user.id, name: user.name }, versionId });
+    reply.code(202);
+    return { pack: await mod.engine.evidencePack(run, user.id) };
   });
 
   app.get('/runs/:runId/evidence/files/:fileId', member, async (req, reply) => {

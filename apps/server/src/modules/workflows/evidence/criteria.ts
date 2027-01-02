@@ -5,6 +5,7 @@ export interface ParsedCriterion {
   id: string;
   text: string;
   ciCheck: string | null;
+  deviceCheck: string | null;
 }
 
 const REFERENCE = String.raw`(?:\s*\([^()]*\))?`;
@@ -28,7 +29,7 @@ export function itemForms(prefix: string): ItemForms {
 }
 
 const CRITERION = itemForms('AC');
-const CI_CHECK = /\s*\(CI:\s*(.{1,200})\)\s*\.?$/i;
+const MARK = /\s*\((CI|Device):\s*((?:(?!\((?:CI|Device):).){1,200})\)\s*\.?$/i;
 const FENCE = /^\s*(?:```|~~~)/;
 const TOP_LEVEL_BLOCK = /^(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|\||---)/;
 
@@ -85,18 +86,28 @@ export function plainText(lines: string[]): string {
     .trim();
 }
 
+function withoutMarks(full: string): Pick<ParsedCriterion, 'text' | 'ciCheck' | 'deviceCheck'> {
+  const marks = { ciCheck: null as string | null, deviceCheck: null as string | null };
+  let text = full;
+  for (;;) {
+    const mark = MARK.exec(text);
+    const kind = mark?.[1]!.toLowerCase() === 'ci' ? 'ciCheck' : 'deviceCheck';
+    if (!mark || marks[kind] !== null) return { text, ...marks };
+    marks[kind] = mark[2]!.trim();
+    text = text.slice(0, mark.index).trim();
+  }
+}
+
 export function parseCriteria(markdown: string): ParsedCriterion[] {
   const items = listedItems(markdown, CRITERION);
   const seen = new Map<string, number>();
   return (items.length ? items : tabledItems(markdown, CRITERION)).map((item) => {
     const id = item.id.toUpperCase();
-    const full = plainText(item.lines);
-    const ci = CI_CHECK.exec(full);
-    const text = ci ? full.slice(0, ci.index).trim() : full;
+    const { text, ciCheck, deviceCheck } = withoutMarks(plainText(item.lines));
     const base = `${id}:${createHash('sha256').update(text.replace(/\s+/g, ' ')).digest('hex').slice(0, 16)}`;
     const repeat = (seen.get(base) ?? 0) + 1;
     seen.set(base, repeat);
-    return { key: repeat > 1 ? `${base}:${repeat}` : base, id, text, ciCheck: ci ? ci[1]!.trim() : null };
+    return { key: repeat > 1 ? `${base}:${repeat}` : base, id, text, ciCheck, deviceCheck };
   });
 }
 

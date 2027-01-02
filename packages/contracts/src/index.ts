@@ -52,6 +52,7 @@ export * from './device-sandbox.ts';
 export * from './device-update.ts';
 export * from './environments.ts';
 export * from './browser-check.ts';
+export * from './command-check.ts';
 export * from './preview.ts';
 export * from './readiness.ts';
 export * from './device-metrics.ts';

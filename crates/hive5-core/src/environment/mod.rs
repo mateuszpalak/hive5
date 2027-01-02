@@ -1,6 +1,6 @@
 pub mod ingress;
 pub mod leftovers;
-mod output;
+pub(crate) mod output;
 mod run;
 pub mod values;
 
@@ -221,11 +221,16 @@ pub struct RunSession {
     pub cwd: PathBuf,
 }
 
-fn without_mcp_origins(mut isolation: IsolationOptions) -> IsolationOptions {
+pub(crate) fn without_mcp_origins(mut isolation: IsolationOptions) -> IsolationOptions {
     if let Some(NetworkOption::Policy(p)) = isolation.network.as_mut() {
         p.mcp_origins = None;
     }
     isolation
+}
+
+pub(crate) fn shell_command(command: &str) -> Vec<String> {
+    let (program, flag) = if cfg!(windows) { ("cmd", "/C") } else { ("/bin/sh", "-c") };
+    vec![program.into(), flag.into(), command.into()]
 }
 
 fn has_private_loopback(plan: &Plan) -> bool {
