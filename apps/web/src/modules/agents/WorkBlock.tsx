@@ -24,12 +24,12 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { BACKGROUND_RUN_MS, isRunActive, summarizeActivity, type AgentActivityRow, type AgentActivityVerb, type AgentRunWorkSummary, type AgentWorkTool, type RunStatus } from '@hive/contracts';
-import { DeviceWaitNotice, HandoffButton, lazyRecord, useSession, useWsEvent, useWsTopic, type AgentReplySlotProps } from '@/shell';
-import { cn, Collapse, Spinner } from '@/ui';
+import { DeviceWaitNotice, HandoffButton, useSession, useWsEvent, useWsTopic, type AgentReplySlotProps } from '@/shell';
+import { cn, Collapse, RollingLine, Spinner } from '@/ui';
 import { foldActivity, mergeActivity, type ActivityItem } from './activity';
 import { ICONS } from './ActivityView';
 import { agentKeys, useRun, useRunActivity, useWorkSummary } from './api';
-import { ACTIVITY_VERB_LABEL, activityObject, activityOutcome, activityVerbText, clockTime, runTitle, shortDuration, spanMs, workToolLabel } from './format';
+import { ACTIVITY_NOW_LABEL, ACTIVITY_VERB_LABEL, activityObject, activityOutcome, activityVerbText, clockTime, runTitle, shortDuration, spanMs, workToolLabel } from './format';
 import { ToolData } from './ToolData';
 import type { ToolItem } from './tool-data';
 import { buildTranscript } from './transcript';
@@ -39,8 +39,6 @@ import { WorkBlockContinueButton, WorkBlockContinueForm } from './continue-run';
 const { t: tr } = runMessages;
 
 const MAX_ITEMS = 40;
-
-const NOW: Readonly<Record<AgentActivityVerb, string>> = lazyRecord(Object.keys(ACTIVITY_VERB_LABEL) as AgentActivityVerb[], (v) => tr(`now.${v}`));
 
 const TOOL_ICONS: Record<string, LucideIcon> = {
   files: FileText,
@@ -177,7 +175,7 @@ function SummaryLine({ summary: s, active, open, now, panelId, onToggle }: { sum
   const tools = single ? [] : s.tools;
 
   const step = active && !blocked ? s.current : single || null;
-  const lead = step ? { verb: active ? NOW[step.verb] : ACTIVITY_VERB_LABEL[step.verb], object: activityObject(step) } : null;
+  const lead = step ? { verb: active ? ACTIVITY_NOW_LABEL[step.verb] : ACTIVITY_VERB_LABEL[step.verb], object: activityObject(step) } : null;
   const headline = active ? (blocked ? tr('work.waiting') : tr('work.working')) : stepCount(s.steps);
 
   return (
@@ -193,14 +191,10 @@ function SummaryLine({ summary: s, active, open, now, panelId, onToggle }: { sum
       )}
     >
       <StateIcon active={active} blocked={blocked} failed={failed} cancelled={cancelled} errors={s.errors} />
-      {lead ? (
-        <span className="min-w-0 truncate">
-          <span className="font-medium text-fg">{lead.verb}</span>
-          {lead.object && <span className="font-mono text-xs"> {lead.object}</span>}
-        </span>
-      ) : (
-        <span className="min-w-0 truncate font-medium text-fg">{headline}</span>
-      )}
+      <RollingLine id={lead ? `${lead.verb} ${lead.object ?? ''}` : active ? headline : 'finished'}>
+        <span className="font-medium text-fg">{lead ? lead.verb : headline}</span>
+        {lead?.object && <span className="font-mono text-xs"> {lead.object}</span>}
+      </RollingLine>
       {active && s.steps > 0 && <Sep>{stepCount(s.steps)}</Sep>}
       {background && (
         <Sep className="text-fg/80">

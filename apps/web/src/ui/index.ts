@@ -58,6 +58,7 @@ export { spring, fadeEase, sectionEnter } from './springs';
 export { fadeAway, ghostOf, isInside, type Box } from './ghost';
 export { useListMotion } from './list-motion';
 export { SelectionMark } from './SelectionMark';
+export { RollingLine } from './RollingLine';
 export { RollingNumber } from './RollingNumber';
 export { useArrivals } from './arrivals';
 export { afterMotion, Collapse, usePresence, type CollapseProps, type Presence, type PresenceState } from './motion';

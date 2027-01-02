@@ -19,6 +19,7 @@ import {
 import { formatDate, formatNumber, formatTime, lazyRecord, serverMessageText, serverText } from '@/shell';
 import type { BadgeTone } from '@/ui';
 import { agentsMessages } from './messages';
+import { runMessages } from './run.messages';
 
 const { t } = agentsMessages;
 
@@ -85,6 +86,8 @@ export const PERMISSIONS = Object.fromEntries(
 export const INVOCATION_MODE_LABEL: Readonly<Record<AgentInvocationMode, string>> = lazyRecord(AGENT_INVOCATION_MODES, (m) => t(`invocation.${m}`));
 export const RUN_TRIGGER_LABEL: Readonly<Record<RunTriggerKind, string>> = lazyRecord(RUN_TRIGGER_KINDS, (k) => t(`trigger.${k}`));
 export const ACTIVITY_VERB_LABEL: Readonly<Record<AgentActivityVerb, string>> = lazyRecord(Object.keys(AGENT_ACTIVITY_VERB_LABELS) as AgentActivityVerb[], (v) => t(`verb.${v}`));
+
+export const ACTIVITY_NOW_LABEL: Readonly<Record<AgentActivityVerb, string>> = lazyRecord(Object.keys(AGENT_ACTIVITY_VERB_LABELS) as AgentActivityVerb[], (v) => runMessages.t(`now.${v}`));
 
 export function activityVerbText(row: Pick<AgentActivityRow, 'verb' | 'detail'>): string {
   return row.verb === 'allowed' && row.detail?.autonomy ? t('verb.allowedAuto') : ACTIVITY_VERB_LABEL[row.verb];
