@@ -1616,6 +1616,12 @@ a decision, add or move the path here.
 - `apps/server/src/modules/runners/routes/updates.ts`
 - `apps/web/src/modules/runners/DeviceUpdate.tsx`
 
+## D238: The steps of an agent open, its status line moves, and decided rows fold away
+
+- `apps/web/src/modules/agents/`: `ToolData.tsx`, `tool-data.ts` (`toolsByRow`, `readableInput`), `ActivityView.tsx` (`Row`)
+- `apps/web/src/modules/agents/run/RunStatusLine.tsx`, `apps/web/src/ui/RollingLine.tsx`
+- `apps/web/src/modules/dashboard/decided-rows.ts`
+
 ## D239: The device runs named commands on a result and records how they ended
 
 - `crates/hive5-core/src/command_check/mod.rs`

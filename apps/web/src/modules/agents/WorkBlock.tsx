@@ -24,12 +24,14 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { BACKGROUND_RUN_MS, isRunActive, summarizeActivity, type AgentActivityRow, type AgentActivityVerb, type AgentRunWorkSummary, type AgentWorkTool, type RunStatus } from '@hive/contracts';
-import { DeviceWaitNotice, HandoffButton, lazyRecord, useSession, useWsEvent, useWsTopic, type AgentReplySlotProps } from '@/shell';
-import { cn, Collapse, Spinner } from '@/ui';
+import { DeviceWaitNotice, HandoffButton, useSession, useWsEvent, useWsTopic, type AgentReplySlotProps } from '@/shell';
+import { cn, Collapse, RollingLine, Spinner } from '@/ui';
 import { foldActivity, mergeActivity, type ActivityItem } from './activity';
 import { ICONS } from './ActivityView';
 import { agentKeys, useRun, useRunActivity, useWorkSummary } from './api';
-import { ACTIVITY_VERB_LABEL, activityObject, activityOutcome, activityVerbText, clockTime, pretty, runTitle, shortDuration, spanMs, workToolLabel } from './format';
+import { ACTIVITY_NOW_LABEL, ACTIVITY_VERB_LABEL, activityObject, activityOutcome, activityVerbText, clockTime, runTitle, shortDuration, spanMs, workToolLabel } from './format';
+import { ToolData } from './ToolData';
+import type { ToolItem } from './tool-data';
 import { buildTranscript } from './transcript';
 import { runMessages } from './run.messages';
 import { WorkBlockContinueButton, WorkBlockContinueForm } from './continue-run';
@@ -37,9 +39,6 @@ import { WorkBlockContinueButton, WorkBlockContinueForm } from './continue-run';
 const { t: tr } = runMessages;
 
 const MAX_ITEMS = 40;
-const CLIP = 600;
-
-const NOW: Readonly<Record<AgentActivityVerb, string>> = lazyRecord(Object.keys(ACTIVITY_VERB_LABEL) as AgentActivityVerb[], (v) => tr(`now.${v}`));
 
 const TOOL_ICONS: Record<string, LucideIcon> = {
   files: FileText,
@@ -176,7 +175,7 @@ function SummaryLine({ summary: s, active, open, now, panelId, onToggle }: { sum
   const tools = single ? [] : s.tools;
 
   const step = active && !blocked ? s.current : single || null;
-  const lead = step ? { verb: active ? NOW[step.verb] : ACTIVITY_VERB_LABEL[step.verb], object: activityObject(step) } : null;
+  const lead = step ? { verb: active ? ACTIVITY_NOW_LABEL[step.verb] : ACTIVITY_VERB_LABEL[step.verb], object: activityObject(step) } : null;
   const headline = active ? (blocked ? tr('work.waiting') : tr('work.working')) : stepCount(s.steps);
 
   return (
@@ -192,14 +191,10 @@ function SummaryLine({ summary: s, active, open, now, panelId, onToggle }: { sum
       )}
     >
       <StateIcon active={active} blocked={blocked} failed={failed} cancelled={cancelled} errors={s.errors} />
-      {lead ? (
-        <span className="min-w-0 truncate">
-          <span className="font-medium text-fg">{lead.verb}</span>
-          {lead.object && <span className="font-mono text-xs"> {lead.object}</span>}
-        </span>
-      ) : (
-        <span className="min-w-0 truncate font-medium text-fg">{headline}</span>
-      )}
+      <RollingLine id={lead ? `${lead.verb} ${lead.object ?? ''}` : active ? headline : 'finished'}>
+        <span className="font-medium text-fg">{lead ? lead.verb : headline}</span>
+        {lead?.object && <span className="font-mono text-xs"> {lead.object}</span>}
+      </RollingLine>
       {active && s.steps > 0 && <Sep>{stepCount(s.steps)}</Sep>}
       {background && (
         <Sep className="text-fg/80">
@@ -472,7 +467,7 @@ function ToolIO({ runId, toolUseId }: { runId: string; toolUseId: string }) {
   const run = useRun(runId);
   const tool = useMemo(() => {
     const items = buildTranscript((run.data?.events ?? []).map((e) => e.data)).items;
-    return items.find((i): i is Extract<(typeof items)[number], { kind: 'tool' }> => i.kind === 'tool' && i.id === toolUseId) ?? null;
+    return items.find((i): i is ToolItem => i.kind === 'tool' && i.id === toolUseId) ?? null;
   }, [run.data?.events, toolUseId]);
   if (run.isLoading) {
     return (
@@ -482,34 +477,7 @@ function ToolIO({ runId, toolUseId }: { runId: string; toolUseId: string }) {
     );
   }
   if (!tool) return <p className="text-xs text-muted">{run.isError ? tr('work.detailsFailed') : tr('work.detailsLater')}</p>;
-  return (
-    <>
-      <Clipped label={tr('input')} text={pretty(tool.input)} />
-      {tool.done ? (
-        <Clipped label={tool.isError ? tr('error') : tr('result')} text={pretty(tool.output) || '–'} error={tool.isError} />
-      ) : (
-        <p className="text-xs text-muted">{tr('work.waitingResult')}</p>
-      )}
-    </>
-  );
-}
-
-function Clipped({ label, text, error = false }: { label: string; text: string; error?: boolean }) {
-  const [full, setFull] = useState(false);
-  const long = text.length > CLIP;
-  return (
-    <div>
-      <p className={cn('mb-1 text-xs font-medium', error ? 'text-danger' : 'text-muted')}>{label}</p>
-      <pre className="max-h-72 overflow-auto rounded-md bg-surface-2 p-2 font-mono text-[11.5px] leading-[1.45] break-words whitespace-pre-wrap text-fg scrollbar-thin">
-        {full || !long ? text : `${text.slice(0, CLIP)}…`}
-      </pre>
-      {long && (
-        <button type="button" onClick={() => setFull((f) => !f)} className="mt-1 text-xs font-medium text-link underline-offset-2 hover:text-link-hover hover:underline">
-          {full ? tr('collapse') : tr('work.showAll', { count: text.length })}
-        </button>
-      )}
-    </div>
-  );
+  return <ToolData tool={tool} />;
 }
 
 function WaitingForDevice({ runId }: { runId: string }) {

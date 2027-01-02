@@ -5704,6 +5704,26 @@ Consequences: migration 847 (`runner_devices.automatic_updates`), runner feature
 
 PRs: `feat/plq-995-runner-update` (PLQ-995).
 
+<a id="d238"></a>
+## D238 (2026-12-31) The steps of an agent open, its status line moves, and decided rows fold away
+
+Context: PLQ-996. The run page showed that an agent ran a command, but its output was only in the raw log. The owner saw a mockup with three changes.
+
+Decision of the owner (2026-12-31): all three, one pull request each, the steps first.
+
+- **A step opens** to what the agent sent and what came back, with copy and "Show all"; a failed step is open from the start (PLQ-997).
+- **One live status line** changes with the work and ends as the result and the time (PLQ-998).
+- **A decided row** in "Needs you" confirms the decision and folds away (PLQ-999). Workflow gates are still decided only on their run page (D17).
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- The chat work block and the run page use the same view of a tool call.
+- A command, a file path, a replaced text and a written file are shown in readable form; any other input stays as JSON. The raw log keeps everything as it was sent.
+
+Consequences: web only, no new dependency. Rules in `docs/DESIGN.md`, "Run pages".
+
+PRs: `feat/plq-996-steps-that-open` (PLQ-997), `feat/plq-998-live-status-line` (PLQ-998), `feat/plq-999-decided-rows-fold` (PLQ-999).
+
 <a id="d239"></a>
 ## D239 (2027-01-02) The device runs named commands on a result and records how they ended
 

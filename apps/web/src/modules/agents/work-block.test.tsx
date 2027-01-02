@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MotionGlobalConfig } from 'motion/react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
@@ -94,6 +95,13 @@ afterEach(() => {
   get.mockReset();
 });
 
+beforeAll(() => {
+  MotionGlobalConfig.skipAnimations = true;
+});
+afterAll(() => {
+  MotionGlobalConfig.skipAnimations = false;
+});
+
 describe('work summary (contracts)', () => {
   it('counts steps without the reply and dedupes tool families in order of use', () => {
     const s = summary('run1', doneRows);
@@ -153,8 +161,8 @@ describe('AgentWorkBlock', () => {
     expect(screen.getByRole('link', { name: /Pełny przebieg/ }).getAttribute('href')).toBe('/agents/runs/run1');
 
     fireEvent.click(screen.getByRole('button', { name: /Uruchomił testy/ }));
-    expect(await screen.findByText('Wejście')).toBeTruthy();
-    expect(screen.getByText(/"command": "npm test"/)).toBeTruthy();
+    expect(await screen.findByText('Polecenie')).toBeTruthy();
+    expect(screen.getByText('npm test', { selector: 'pre' })).toBeTruthy();
     const more = screen.getByRole('button', { name: /Pokaż całość \(905 znaków\)/ });
     fireEvent.click(more);
     expect(screen.getByRole('button', { name: 'Zwiń' })).toBeTruthy();

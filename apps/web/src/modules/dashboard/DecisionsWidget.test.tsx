@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { MotionGlobalConfig } from 'motion/react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { DashboardActivityItem, DashboardCounters, DashboardData, DashboardDecision } from '@hive/contracts';
@@ -29,6 +30,12 @@ import { CountersWidget } from './CountersWidget';
 import { failedRuns, listedInNeedsYou, type ShownElsewhere } from './logic';
 
 const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
+beforeAll(() => {
+  MotionGlobalConfig.skipAnimations = true;
+});
+afterAll(() => {
+  MotionGlobalConfig.skipAnimations = false;
+});
 afterEach(() => {
   cleanup();
   post.mockReset();
