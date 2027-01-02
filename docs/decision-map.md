@@ -269,7 +269,7 @@ a decision, add or move the path here.
 ## D44: One left sidebar: named sections with the active section's sub-items nested below, collapsible to icons
 
 - `apps/web/src/`: `module-api.ts`
-- `apps/web/src/app/`: `Shell.tsx`, `shell/SectionPanel.tsx`
+- `apps/web/src/app/`: `Shell.tsx`, `shell/menu-views.tsx`
 
 ## D45: Polish: an agent is not a person, the plural is "agenty"
 
@@ -391,7 +391,7 @@ a decision, add or move the path here.
 ## D59: The sidebar lists only sections; a section's sub-pages and views are tabs on its screen (Chat and Tasks keep their entity lists)
 
 - `apps/web/src/`: `module-api.ts`
-- `apps/web/src/app/`: `SettingsPage.tsx`, `Shell.tsx`, `shell/SectionPanel.tsx`, `shell-fixes.test.ts`
+- `apps/web/src/app/`: `SettingsPage.tsx`, `Shell.tsx`, `shell/menu-views.tsx`, `shell-fixes.test.ts`
 - `apps/web/src/app/support/`: `SupportPage.tsx`
 - `apps/web/src/modules/agents/`: `AgentGroups.tsx`, `tabs.tsx`
 - `apps/web/src/modules/automations/`: `AutomationsPage.tsx`, `views.ts`
@@ -615,7 +615,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/tasks/`: `index.ts`
 - `apps/server/test/`: `onboarding-flow.test.ts`
 - `apps/web/src/`: `module-api.ts`
-- `apps/web/src/app/`: `SettingsPage.tsx`, `shell/SectionPanel.tsx`, `session.tsx`
+- `apps/web/src/app/`: `SettingsPage.tsx`, `shell/menu-views.tsx`, `session.tsx`
 - `apps/web/src/app/onboarding/`: `OnboardingGate.tsx`, `OnboardingPage.tsx`, `OnboardingSteps.tsx`, `messages.ts`, `steps.ts`, `use-onboarding-facts.ts`
 - `apps/web/src/modules/agents/`: `OnboardingAiStep.tsx`, `module.tsx`, `provides.ts`
 - `apps/web/src/modules/dashboard/`: `SetupCard.tsx`
@@ -653,7 +653,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/agents/`: `access.ts`, `repo.ts`, `routes.ts`
 - `apps/server/src/modules/agents/test/`: `active-runs.test.ts`, `device-reviews.test.ts`
 - `apps/web/src/`: `module-api.ts`
-- `apps/web/src/app/`: `shell/SectionPanel.tsx`, `shell-fixes.test.ts`, `sidebar-parts.tsx`
+- `apps/web/src/app/`: `shell/menu-views.tsx`, `shell-fixes.test.ts`, `sidebar-parts.tsx`
 - `apps/web/src/modules/agents/`: `Realtime.tsx`, `SessionsSidebar.tsx`, `api.ts`, `module.tsx`, `sessions.messages.ts`, `sessions.ts`
 - `apps/web/src/modules/runners/`: `module.tsx`
 - `apps/web/src/modules/workspace-tools/`: `DeviceSessionsSlot.tsx`
@@ -719,7 +719,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/workflows/`: `engine.ts`, `index.ts`, `modules-off.test.ts`
 - `apps/server/test/`: `canvas-module-migration.test.ts`, `org-modules.test.ts`
 - `apps/web/src/`: `shell.ts`
-- `apps/web/src/app/`: `ModuleOffPage.tsx`, `ModulesPanel.tsx`, `SettingsPage.tsx`, `Shell.tsx`, `shell/SectionPanel.tsx`, `SidebarFilters.tsx`, `shell/nav.ts`, `module-provided.tsx`, `modules.messages.ts`, `modules.ts`, `palette-data.ts`, `router.tsx`
+- `apps/web/src/app/`: `ModuleOffPage.tsx`, `ModulesPanel.tsx`, `SettingsPage.tsx`, `Shell.tsx`, `shell/menu-views.tsx`, `SidebarFilters.tsx`, `shell/nav.ts`, `module-provided.tsx`, `modules.messages.ts`, `modules.ts`, `palette-data.ts`, `router.tsx`
 - `apps/web/src/app/onboarding/`: `use-onboarding-facts.ts`
 - `apps/web/src/lib/`: `api.ts`, `org-modules.ts`, `provides.ts`, `slots.ts`, `ws.ts`
 - `apps/web/src/modules/runners/`: `TailscaleSettings.tsx`
@@ -749,7 +749,7 @@ a decision, add or move the path here.
 - `apps/server/src/modules/tasks/`: `index.ts`, `routes.ts`
 - `apps/server/src/modules/workflows/`: `index.ts`, `routes.ts`
 - `apps/server/test/`: `project-delete.test.ts`
-- `apps/web/src/app/`: `ProjectLifecycle.tsx`, `shell/SectionPanel.tsx`, `session.tsx`
+- `apps/web/src/app/`: `ProjectLifecycle.tsx`, `shell/menu-views.tsx`, `session.tsx`
 - `packages/contracts/src/`: `api-errors.ts`, `events.ts`, `server-contract.ts`
 
 ## D96: Stored JSON is decoded by a schema; a bad row falls back safely and is logged without content
@@ -902,7 +902,7 @@ a decision, add or move the path here.
 - `apps/web/src/ui/`: `Avatar.tsx`, `AvatarStack.tsx`, `Badge.tsx`, `Button.tsx`, `Card.tsx`, `Choice.tsx`, `EmptyState.tsx`, `Input.tsx`, `LimitMeter.tsx`, `Tabs.tsx`, `index.ts`, `mascot-mood.css`, `avatar-stack.test.tsx`, `choice.test.tsx`, `mascots.test.tsx`
 - `apps/web/src/lib/`: `agent-mood.test.tsx`
 - `apps/web/src/app/companion/`: `CompanionApp.tsx`
-- `apps/web/src/app/shell/` (point 1, 5, 7, PLQ-695): `Rail.tsx`, `SectionPanel.tsx`, `TopBar.tsx`, `BottomNav.tsx`, `OrgSwitcher.tsx`, `LimitMeters.tsx`, `nav.ts`, `layout.ts`, `frame.test.tsx`, `more-sheet.test.tsx`
+- `apps/web/src/app/shell/` (point 1, 5, 7, PLQ-695): `Sidebar.tsx`, `menu-views.tsx`, `TopBar.tsx`, `BottomNav.tsx`, `OrgSwitcher.tsx`, `LimitMeters.tsx`, `nav.ts`, `layout.ts`, `frame.test.tsx`, `more-sheet.test.tsx`
 - `apps/web/src/app/` (PLQ-695): `Shell.tsx`, `SettingsPage.tsx`, `UserMenu.tsx`, `notice-island/NoticeIsland.tsx`, `notice-island/NoticeIslandHeader.tsx`, `status-bar/StatusBar.tsx`, `shell-fixes.test.ts`
 - `apps/web/src/` (PLQ-695): `module-api.ts` (`NavItem.useViews`, the views a section lists in its panel)
 - `apps/web/src/modules/` (PLQ-695, section views): `dashboard/views.ts`, `agents/tabs.tsx`, `workflows/module.tsx`, `automations/views.ts`, `knowledge/views.ts`, `files/tabs.tsx`, `marketplace/tabs.tsx`, `chat/PinnedAgents.tsx` (agent rows replace the D71 tiles), `chat/module.tsx` (Home panel blocks)
@@ -951,7 +951,7 @@ a decision, add or move the path here.
 - `apps/web/src/ui/`: `Avatar.tsx` (plush at every size, still wings at `xs`), `mascot-mood.css` (`.mascot-still`), `mascots.test.tsx`, `avatar-stack.test.tsx`
 - `apps/web/src/lib/`: `agent-mood.test.tsx`
 - `apps/web/src/modules/agents/`: `AvatarPicker.tsx`, `avatar.messages.ts`, `avatar-picker.test.tsx`, `new-agent-dialog.test.tsx`
-- `apps/web/src/app/shell/`: `OrgSwitcher.tsx` (app icon and Hive5), `Rail.tsx` (no logo tile), `frame.test.tsx`
+- `apps/web/src/app/shell/`: `OrgSwitcher.tsx` (app icon and Hive5), `Sidebar.tsx` (no logo tile), `frame.test.tsx`
 - `apps/web/src/app/`: `brand/BrandPanel.tsx`, `whats-new/WhatsNew.tsx`, `Shell.tsx`
 
 ## D123: The Guide after onboarding, the app icon on the sign-in pages, the bell next to Search
@@ -1080,7 +1080,7 @@ a decision, add or move the path here.
 
 ## D174: Calmer screens: the rail and panel stay, repeated and secondary content folds away
 
-- `apps/web/src/app/`: `shell/SectionPanel.tsx`, `shell/TopBar.tsx`, `shell/panel-groups.ts`, `SidebarFilters.tsx`
+- `apps/web/src/app/`: `shell/menu-views.tsx`, `shell/TopBar.tsx`, `shell/panel-groups.ts`, `SidebarFilters.tsx`
 - `apps/web/src/modules/`: `agents/AgentCard.tsx`, `agents/agent/`, `tasks/TasksToolbar.tsx`, `tasks/TaskCard.tsx`, `tasks/TaskDrawer.tsx`, `workflows/WorkflowRow.tsx`, `workflows/GateRulesCard.tsx`, `automations/panel.tsx`, `knowledge/tree.tsx`, `marketplace/ItemCard.tsx`
 
 ## D167: Signing and the image tags run in the `release` environment
@@ -1214,7 +1214,7 @@ a decision, add or move the path here.
 ## D173: Motion for things that move in space, CSS tokens for the rest
 
 - `apps/web/src/ui/`: `springs.ts`, `SelectionMark.tsx`, `arrivals.ts`, `RollingNumber.tsx`, `Badge.tsx`, `Tabs.tsx`, `NavTabs.tsx`
-- `apps/web/src/app/`: `shell/section-entrance.ts`, `shell/Rail.tsx`, `shell/SectionPanel.tsx`, `Shell.tsx`
+- `apps/web/src/app/`: `shell/section-entrance.ts`, `shell/Sidebar.tsx`, `shell/menu-views.tsx`, `Shell.tsx`
 - `apps/web/src/modules/chat/components/`: `MessageList.tsx`
 - `apps/web/src/modules/tasks/`: `card-motion.ts`, `Board.tsx`
 - `apps/web/src/`: `main.tsx`, `companion.tsx`
@@ -1235,7 +1235,7 @@ a decision, add or move the path here.
 ## D177: One count for "waiting for you", one setup card on Home
 
 - `packages/contracts/src/`: `dashboard.ts` (`waitingDecisions`), `dashboard.test.ts`
-- `apps/web/src/app/`: `status-bar/StatusBar.tsx`, `status-bar/data.ts`, `status-bar/messages.ts`, `next-waiting.ts`, `GlobalShortcuts.tsx`, `shell/Rail.tsx`, `shell/SectionPanel.tsx`, `shell/BottomNav.tsx`
+- `apps/web/src/app/`: `status-bar/StatusBar.tsx`, `status-bar/data.ts`, `status-bar/messages.ts`, `next-waiting.ts`, `GlobalShortcuts.tsx`, `shell/Sidebar.tsx`, `shell/menu-views.tsx`, `shell/BottomNav.tsx`
 - `apps/web/src/modules/dashboard/`: `SetupCard.tsx`, `onboarding.ts`, `DashboardGrid.tsx`, `DecisionsWidget.tsx`, `views.ts`, `InboxBell.tsx`
 - `apps/web/src/modules/runners/`: `DeviceSetup.tsx`
 - `apps/server/src/modules/dashboard/`: `inbox-sources.ts`
@@ -1523,7 +1523,7 @@ a decision, add or move the path here.
 
 ## D223: The rail shows names, and the status bar is calmer
 
-- `apps/web/src/app/`: `shell/Rail.tsx`, `shell/SectionPanel.tsx`, `status-bar/`
+- `apps/web/src/app/`: `shell/Sidebar.tsx`, `shell/menu-views.tsx`, `status-bar/`
 
 ## D224: Larger text, more room and a smooth primary button
 
@@ -1596,6 +1596,12 @@ a decision, add or move the path here.
 - `apps/web/src/ui/`: `list-motion.ts` (`useListMotion`), `ghost.ts`
 - `apps/web/src/modules/tasks/`: `card-motion.ts`, `LiftedCard.tsx`, `lane-collision.ts`
 - `apps/web/src/modules/workflows/`: `EdgeMotion.tsx`, `graph-entrance.ts`, `workflows.css`, `editor/use-leaving-steps.ts`
+
+## D236: One menu instead of the rail and the section panel
+
+- `apps/web/src/app/shell/`: `Sidebar.tsx`, `MainMenu.tsx`, `MenuFoot.tsx`, `MenuWarnings.tsx`, `SettingsMenu.tsx`, `menu-views.tsx`, `nav.ts` (`menuGroups`), `layout.ts`, `TopBar.tsx`
+- `apps/web/src/`: `app/status-bar/` (`variant="menu"`), `app/GlobalShortcuts.tsx`, `lib/shortcuts.ts`, `platform/index.ts` (`onOpenSettings`), `ui/NavTabs.tsx`, `modules/tasks/TaskViewTabs.tsx`, `styles.css` (`--font-sans`, `.menu-surface`)
+- `apps/desktop/src-tauri/src/`: `tray.rs`, `i18n.rs`
 
 ## D237: A runner on a server is updated from the app, with signed releases
 

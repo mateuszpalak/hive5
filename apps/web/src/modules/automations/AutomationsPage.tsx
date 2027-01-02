@@ -101,7 +101,6 @@ export function AutomationsPage() {
         />
         <NavTabs<AutomationsFilter>
           label={tr('automations')}
-          className="md:hidden"
           value={filter}
           items={[
             { id: 'all', label: tr('all'), icon: <ListChecks />, to: '/automations' },
@@ -133,7 +132,7 @@ export function AutomationsPage() {
                 >
                   {tr('startFromAReadyTemplate')}
                 </ListEmpty>
-                <TemplateCards className="sm:grid-cols-3 md:hidden" />
+                <TemplateCards className="sm:grid-cols-3" />
               </div>
             ) : visible.length === 0 ? (
               <ListEmpty>{tr('nothingMatchesTheFilters')}</ListEmpty>
@@ -154,8 +153,8 @@ export function AutomationsPage() {
                     />
                   ))}
                 </ListGroup>
-                <Disclosure title={t('templatesHint')} className="mt-6 md:hidden">
-                  <TemplateCards />
+                <Disclosure title={t('templatesHint')} className="mt-6">
+                  <TemplateCards className="sm:grid-cols-3" />
                 </Disclosure>
               </>
             )}

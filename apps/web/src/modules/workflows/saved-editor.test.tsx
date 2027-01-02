@@ -13,7 +13,6 @@ vi.mock('@/shell', async () => {
   const shell = await vi.importActual<object>('@/shell');
   return {
     ...shell,
-    usePanelCollapsed: () => [false, () => {}],
     useSession: () => env.session,
     useWsEvent: () => {},
     useWsTopic: () => {},

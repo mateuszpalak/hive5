@@ -8,7 +8,6 @@ export { SidebarTree, SidebarTreeGroup, SidebarTreeItem, SidebarTreeMore, Sideba
 export { TopBarSlot, TopBarButton, type TopBarSlotName } from './app/top-bar-slots';
 export { useBreadcrumbTail, type BreadcrumbInput, type BreadcrumbLink, type BreadcrumbSegment } from './app/shell/breadcrumb';
 export { FormBar, PageBar, PageMenu, TopBarActions, TopBarStatus, type PageBack, type PageBarProps } from './app/shell/PageBar';
-export { usePanelCollapsed } from './app/shell/layout';
 export { useOwnPhoneHeader } from './app/shell/phone-chrome';
 export { CompactChrome, useCompactChrome, openInMainWindow } from './app/shell/compact-chrome';
 export { CreateProjectDialog } from './app/CreateProjectDialog';

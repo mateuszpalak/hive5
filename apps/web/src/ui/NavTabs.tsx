@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { CountBadge } from './Badge';
 import { cn } from './cn';
 import { SelectionMark } from './SelectionMark';
 import { PAGE_WIDTH, type PageWidth } from './page-width';
@@ -13,6 +12,8 @@ export function pillClass(selected: boolean, marked = false): string {
     selected ? (marked ? 'border-transparent text-fg' : 'border-border-strong bg-selected text-fg') : 'border-border text-muted hover:bg-hover hover:text-fg',
   );
 }
+
+const MAX_SHOWN_COUNT = 99;
 
 export const PILL_MARK = 'border border-border-strong';
 
@@ -73,7 +74,7 @@ export function NavTabs<T extends string>({
         ref={listRef}
         role="tablist"
         aria-label={label}
-        className="relative -my-1 flex gap-1.5 overflow-x-auto p-1 [scrollbar-width:none] sm:flex-wrap sm:overflow-x-visible [&::-webkit-scrollbar]:hidden"
+        className="relative -my-1 flex gap-1.5 overflow-x-auto p-1 md:gap-0.5 [scrollbar-width:none] sm:flex-wrap sm:overflow-x-visible [&::-webkit-scrollbar]:hidden"
       >
         {items.map((it, i) => {
           const selected = i === selectedIndex;
@@ -90,12 +91,12 @@ export function NavTabs<T extends string>({
               aria-selected={selected}
               tabIndex={i === stop ? 0 : -1}
               onKeyDown={(e: KeyboardEvent<HTMLAnchorElement>) => onKeyDown(e, i)}
-              className={pillClass(selected, true)}
+              className={cn(pillClass(selected, true), 'md:border-transparent md:[&>svg]:hidden')}
             >
               {it.icon}
               {it.label}
-              {it.count ? <CountBadge count={it.count} tone="quiet" /> : null}
-              {selected && <SelectionMark group={markGroup} className={PILL_MARK} />}
+              {it.count ? <span className="text-xs font-normal text-subtle tabular-nums">{it.count > MAX_SHOWN_COUNT ? `${MAX_SHOWN_COUNT}+` : it.count}</span> : null}
+              {selected && <SelectionMark group={markGroup} />}
             </Link>
           );
         })}

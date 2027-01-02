@@ -3,8 +3,6 @@ import { Link, useRouterState } from '@tanstack/react-router';
 import { SidebarAddButton } from '@/shell';
 import { cn, type BadgeTone } from '@/ui';
 import { useRuns } from './api';
-import { PanelStepPalette } from './editor/StepPalette';
-import { usePaletteTarget } from './editor/palette-target';
 import { formatDateTime, relativeTime, RUN_STATUS_META } from './meta';
 import { NewWorkflowDialog } from './NewWorkflowDialog';
 import { workflowsMessages } from './messages';
@@ -70,7 +68,5 @@ function RecentRuns({ openId }: { openId: string }) {
 
 export function WorkflowsPanelBlock() {
   const openId = useOpenRunId();
-  const palette = usePaletteTarget();
-  if (palette) return <PanelStepPalette onAdd={palette.onAdd} />;
   return openId ? <RecentRuns openId={openId} /> : null;
 }

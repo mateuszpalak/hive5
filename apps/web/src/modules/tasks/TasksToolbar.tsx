@@ -1,7 +1,7 @@
 import { Columns3, Layers, ListFilter, MoreHorizontal, Plus, RefreshCw, X } from 'lucide-react';
 import { useNavigate } from '@tanstack/react-router';
 import type { TaskSourceKind } from '@hive/contracts';
-import { TopBarActions, useMediaQuery, usePanelCollapsed, useSession } from '@/shell';
+import { TopBarActions, useMediaQuery, useSession } from '@/shell';
 import { Button, Field, Menu, Popover, SectionToolbar, Select, cn, type MenuItem } from '@/ui';
 import { linearProjectMessages } from './linear-projects.messages';
 import { useLinearStatus, useLinearSync } from './api';
@@ -27,7 +27,6 @@ export interface BoardHeaderProps {
 
 export function BoardHeader({ title, projectName, canCreate, canEditColumns, columnsHint, hasBoards, onCreate, onColumns, onBoards }: BoardHeaderProps) {
   const linear = useLinearMenuItem();
-  const [panelCollapsed] = usePanelCollapsed();
   const items: MenuItem[] = [
     ...(linear ? [linear, { type: 'separator' as const }] : []),
     ...(hasBoards ? [{ label: tr('boardsEllipsis'), icon: <Layers />, onSelect: onBoards }] : []),
@@ -50,7 +49,7 @@ export function BoardHeader({ title, projectName, canCreate, canEditColumns, col
       <div className="flex min-w-0 flex-1 items-baseline gap-2">
         <h1 className="truncate text-lg sm:text-xl">{title}</h1>
         {projectName !== title && (
-          <p className={cn('min-w-0 truncate text-sm text-muted', !panelCollapsed && 'md:hidden')} title={tr('youPickTheProjectIn')}>
+          <p className="min-w-0 truncate text-sm text-muted" title={tr('youPickTheProjectIn')}>
             {projectName}
           </p>
         )}

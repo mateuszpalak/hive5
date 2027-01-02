@@ -104,6 +104,7 @@ function detectKind(): PlatformKind {
 
 const STORE_FILE = 'hive.json';
 const TOKEN_KEY = 'session.token' satisfies SecureKey;
+const OPEN_SETTINGS_EVENT = 'menu://settings';
 const PENDING_LOGIN_KEY = 'auth.pending';
 const PENDING_LOGIN_TTL_MS = 15 * 60_000;
 const NOTIFICATION_CLICK_WINDOW_MS = 2 * 60_000;
@@ -321,6 +322,12 @@ class Platform {
     this.#lateAuthQueue = [];
     for (const cb of queued) listener(cb);
     return () => this.#lateAuth.delete(listener);
+  }
+
+  onOpenSettings(listener: () => void): () => void {
+    if (!this.isNative) return () => {};
+    const listening = import('@tauri-apps/api/event').then(({ listen }) => listen(OPEN_SETTINGS_EVENT, listener)).catch(() => null);
+    return () => void listening.then((stop) => stop?.());
   }
 
   onJoinLink(listener: (link: JoinLink) => void): () => void {
