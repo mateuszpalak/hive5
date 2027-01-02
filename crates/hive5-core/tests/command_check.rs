@@ -76,7 +76,7 @@ impl Device {
     }
 
     fn copies(&self) -> usize {
-        std::fs::read_dir(self.d.state.join("worktrees")).map_or(0, |entries| entries.count())
+        std::fs::read_dir(self.d.state.join("worktrees")).map_or(0, Iterator::count)
     }
 }
 
@@ -145,7 +145,7 @@ async fn a_check_that_cannot_run_says_why() {
     let first = commit_all(&dev.repo);
     std::fs::write(dev.repo.join("a.txt"), "two\n").unwrap();
     let second = commit_all(&dev.repo);
-    let code = |answer: &Value| answer["error"]["code"].as_str().map(str::to_string).unwrap_or_else(|| panic!("no refusal: {answer}"));
+    let code = |answer: &Value| answer["error"]["code"].as_str().map_or_else(|| panic!("no refusal: {answer}"), str::to_string);
     let commands = [("tests", "true")];
 
     let swapped = Version { commit: second.commit.clone(), tree: first.tree.clone() };
@@ -174,4 +174,18 @@ async fn one_check_runs_at_a_time_on_a_device() {
     send(&mut dev.ws, other).await;
     assert_eq!(dev.answer(&second).await["error"]["code"], "busy");
     assert_eq!(dev.answer(&first).await["result"]["commands"][0]["exitCode"], 0);
+}
+
+#[tokio::test]
+async fn a_command_gets_the_named_values_and_its_output_hides_them() {
+    let mut dev = device().await;
+    std::fs::write(dev.repo.join("a.txt"), "one\n").unwrap();
+    let version = commit_all(&dev.repo);
+    let folder = dev.d.state.join("environments");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join(format!("{REPO}.json")), json!({"API_KEY": "s3cret-value", "OTHER": "not-asked-for"}).to_string()).unwrap();
+    let commands = [("keys", "echo \"key=$API_KEY other=$OTHER\"; test \"$API_KEY\" = s3cret-\"\"value")];
+    let answer = dev.check(&version, &commands, json!({"variables": ["API_KEY"]})).await;
+    assert_eq!(answer["result"]["commands"][0]["exitCode"], 0, "{answer}");
+    assert_eq!(answer["result"]["commands"][0]["output"], "key=[API_KEY] other=");
 }
