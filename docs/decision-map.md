@@ -1621,3 +1621,9 @@ a decision, add or move the path here.
 - `apps/web/src/modules/agents/`: `ToolData.tsx`, `tool-data.ts` (`toolsByRow`, `readableInput`), `ActivityView.tsx` (`Row`)
 - `apps/web/src/modules/agents/run/RunStatusLine.tsx`, `apps/web/src/ui/RollingLine.tsx`
 - `apps/web/src/modules/dashboard/decided-rows.ts`
+
+## D240: A PRD and a plan name the project goal they support, or say that they support none
+
+- `catalog/skills/prd-writing/0.1.2/SKILL.md`
+- `catalog/agents/product-discovery/0.1.1/AGENT.md`
+- `catalog/agents/tech-planner/0.1.1/AGENT.md`

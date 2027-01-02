@@ -45,6 +45,21 @@ catalog/
 | Automations | New Sentry error → task + bugfix, New PR → Code Reviewer, Daily digest at 9:00 |
 | Apps / providers | GitHub, Linear, Sentry, Claude (from `/plugins`), Codex (coming soon) |
 
+## Goals of a project
+
+Product Discovery, Tech Planner and the PRD skill read one knowledge document of the project titled exactly
+**Project goals** (D240). People write it, in any language, for example:
+
+```markdown
+## Teams that stay
+- Metric: teams active in week 4
+- Today: 22 %
+- Target: 35 % by the end of June
+```
+
+Keep it to one or two goals. A PRD and a plan then name the goal they support or say "supports no goal". It informs
+the person at the gate and blocks nothing. Without the document the agents work as before and say once that none exists.
+
 ## Organization items
 
 Users create their own skills, rules, agents, workflows and automations in the UI ("Create your own").
