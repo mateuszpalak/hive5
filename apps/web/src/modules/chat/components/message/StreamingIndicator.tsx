@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { ListChecks, PauseCircle } from 'lucide-react';
 import type { Id } from '@hive/contracts';
-import { cn } from '@/ui';
+import { cn, RollingLine } from '@/ui';
 import { useAgentActivity } from '../../store';
 import { chatComponentMessages } from '../messages';
 
@@ -28,6 +28,7 @@ export function StreamingIndicator({
 }) {
   const tool = useAgentActivity(messageId);
   const activity = withTool ? tool : null;
+  const text = activity ? tr('message.usingTool', { tool: activity }) : drafting ? tr('message.drafting') : tr('message.working');
   if (planWaiting) {
     return (
       <span className={cn('inline-flex items-center gap-1.5 text-sm text-muted', className)}>
@@ -47,7 +48,9 @@ export function StreamingIndicator({
   return (
     <span className={cn('inline-flex max-w-full min-w-0 items-center gap-2 text-sm', className)} data-testid="agent-working">
       {avatar}
-      <span className="text-shimmer min-w-0 truncate font-medium">{activity ? tr('message.usingTool', { tool: activity }) : drafting ? tr('message.drafting') : tr('message.working')}</span>
+      <RollingLine id={text} className="text-shimmer font-medium">
+        {text}
+      </RollingLine>
     </span>
   );
 }

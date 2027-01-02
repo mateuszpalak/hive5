@@ -5722,4 +5722,4 @@ Engineering choices for the owner to review in the pull request, not owner decis
 
 Consequences: web only, no new dependency. Rules in `docs/DESIGN.md`, "Run pages".
 
-PRs: `feat/plq-996-steps-that-open` (PLQ-997).
+PRs: `feat/plq-996-steps-that-open` (PLQ-997), `feat/plq-998-live-status-line` (PLQ-998).
