@@ -690,6 +690,9 @@ project step alone when their org has no project left.
 - Steps are a grouped list (`ListGroup`): the agent's activity rows, the steps of a private workflow
   run (a status dot on the step's kind, the state as a chip), artifacts. A failed row keeps a neutral
   background; its icon is red and its short outcome is a danger chip.
+- A step with a tool call is one line that opens to what the agent sent and what came back (D238, `agents/ToolData.tsx`, the same
+  in the chat): a command, a file or a change in readable form, else the raw input. A failed step is open from the start. Text
+  over 8 lines fades out with "Show all"; each block has "Copy".
 - Gate, decision point, "review manually", human task and manual result boxes are `card-quiet` with a
   `card-quiet-icon`, decided like the chat cards: a chip (a pending gate is `waiting`), no fill.
 - Logs, step input / output and the run context are a plain mono block on `bg-fill`.

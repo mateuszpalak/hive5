@@ -1616,6 +1616,10 @@ a decision, add or move the path here.
 - `apps/server/src/modules/runners/routes/updates.ts`
 - `apps/web/src/modules/runners/DeviceUpdate.tsx`
 
+## D238: The steps of an agent open, its status line moves, and decided rows fold away
+
+- `apps/web/src/modules/agents/`: `ToolData.tsx`, `tool-data.ts` (`toolsByRow`, `readableInput`), `ActivityView.tsx` (`Row`)
+
 ## D241: A colour for each agent and quiet hints in the menu
 
 - `apps/web/src/ui/`: `Avatar.tsx` (`agentHue`, `still`, `brand`), `mascot-mood.css` (`.agent-tile`)

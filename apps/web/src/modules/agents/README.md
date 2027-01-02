@@ -19,7 +19,8 @@ admins).
 
 Run page (PLQ-940, D200, D206): `run/RunHeader.tsx`, the tabs, `run/NextStep.tsx` (what needs a person now); the tabs are
 "Work" (`run/RunWork.tsx`: the first message, activity rows with live `agent.activity.row`, plans,
-the answer, approvals) and "Changes" (`review/`), `run/RunMessage.tsx` (the only message field) and
+the answer, approvals; a step with a tool call opens to its input and result, `ToolData.tsx`, shared with the chat
+work block, PLQ-997) and "Changes" (`review/`), `run/RunMessage.tsx` (the only message field) and
 `run/RunDetails.tsx` (folded: device, sandbox, network, autonomy, usage, "Started by", the raw log,
 the full prompt). `run/use-run-view.ts` maps `?view=` and the old hashes to a place on the page.
 
