@@ -1620,3 +1620,4 @@ a decision, add or move the path here.
 
 - `apps/web/src/modules/agents/`: `ToolData.tsx`, `tool-data.ts` (`toolsByRow`, `readableInput`), `ActivityView.tsx` (`Row`)
 - `apps/web/src/modules/agents/run/RunStatusLine.tsx`, `apps/web/src/ui/RollingLine.tsx`
+- `apps/web/src/modules/dashboard/decided-rows.ts`

@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import {
   AtSign,
+  Check,
   ChevronDown,
   ClipboardCheck,
   ClipboardList,
@@ -26,7 +27,8 @@ import {
 } from 'lucide-react';
 import { blockedWork, riskFromRef, type ApprovalRisk, type DashboardActivityItem, type DashboardDecision, errorMessage } from '@hive/contracts';
 import { api, ModuleSlot, useAgentList } from '@/shell';
-import { Avatar, Badge, Button, cn, HoldButton, Menu, RiskChips, toast, type MenuItem } from '@/ui';
+import { Avatar, Badge, Button, cn, Collapse, HoldButton, Menu, RiskChips, RollingNumber, toast, type MenuItem } from '@/ui';
+import { useDecidedRows, type DecidedRow } from './decided-rows';
 import { homeMessages } from './home.messages';
 import { HOME_LIST, HomeEmpty, HomeSection } from './HomeSection';
 import { relativeTime } from './inbox-logic';
@@ -75,16 +77,16 @@ export function needsSummary(waiting: number, failed: number): string {
 
 function NeedsYou({ decide, failed, messages }: { decide: DashboardDecision[]; failed: FailedRun[]; messages: DashboardDecision[] }) {
   const { t } = homeMessages.useT();
-  const n = decide.length;
+  const { rows, waitingCount: n, confirm } = useDecidedRows(decide);
   const f = failed.length;
   const summary = needsSummary(n, f);
   const list =
-    n + f + messages.length === 0 ? (
+    rows.length + f + messages.length === 0 ? (
       <HomeEmpty>{t('needs.nothing')}</HomeEmpty>
     ) : (
       <ul className={HOME_LIST}>
-        {decide.map((d) => (
-          <DecisionRow key={d.key} d={d} />
+        {rows.map(({ decision, decided }) => (
+          <DecisionRow key={decision.key} d={decision} decided={decided} onConfirm={(said) => void confirm(decision, said)} />
         ))}
         {failed.map((r) => (
           <FailedRunRow key={r.key} r={r} />
@@ -99,7 +101,7 @@ function NeedsYou({ decide, failed, messages }: { decide: DashboardDecision[]; f
         <>
           {n > 0 && (
             <Badge tone="waiting" dot={false} className="font-mono" aria-hidden>
-              {n > 99 ? '99+' : n}
+              <RollingNumber value={n} label={n > 99 ? '99+' : String(n)} />
             </Badge>
           )}
           {f > 0 && (
@@ -131,7 +133,28 @@ function MoreActions({ title, items }: { title: string; items: MenuItem[] }) {
   );
 }
 
-function useDecide(d: DashboardDecision) {
+const saidAfter = (action: DecisionAction['id']): string => {
+  const { t } = dashboardMessages;
+  switch (action) {
+    case 'approve':
+      return t('decided.approved');
+    case 'accept':
+      return t('decided.accepted');
+    case 'complete':
+      return t('decided.completed');
+    case 'reject':
+    case 'decline':
+      return t('rejected');
+    case 'stop':
+      return t('decisions.stopped');
+    case 'continue':
+    case 'after_reset':
+    case 'end':
+      return t('decisionSaved');
+  }
+};
+
+function useDecide(d: DashboardDecision, onConfirm?: (said: string) => void) {
   const { t } = dashboardMessages.useT();
   const qc = useQueryClient();
   return useMutation({
@@ -141,6 +164,7 @@ function useDecide(d: DashboardDecision) {
       return api.post(req.path, req.body);
     },
     onSuccess: (_r, action) => {
+      if (onConfirm) return onConfirm(saidAfter(action));
       toast.success(action === 'reject' || action === 'decline' ? t('rejected') : action === 'stop' ? t('decisions.stopped') : t('decisionSaved'));
       void qc.invalidateQueries({ queryKey: ['dashboard'] });
     },
@@ -200,16 +224,25 @@ export interface DecisionRowChoice {
   onOpen: () => void;
 }
 
-export function DecisionRow({ d, choice }: { d: DashboardDecision; choice?: DecisionRowChoice }) {
+function DecidedNote({ said }: { said: string }) {
+  return (
+    <p role="status" className="ml-auto flex min-h-control-sm animate-rise-in items-center gap-1.5 text-sm font-medium text-ink motion-reduce:animate-none">
+      <Check className="size-4 text-muted" aria-hidden />
+      {said}
+    </p>
+  );
+}
+
+export function DecisionRow({ d, choice, decided = null, onConfirm }: { d: DashboardDecision; choice?: DecisionRowChoice; decided?: DecidedRow | null; onConfirm?: (said: string) => void }) {
   const { t } = dashboardMessages.useT();
   const qc = useQueryClient();
   const router = useRouter();
-  const act = useDecide(d);
+  const act = useDecide(d, onConfirm);
   const [first, ...rest] = decisionActions(d);
   const gateLink = gateDecisionLink(d);
   const inline = inlineDecisionLabel(d.kind);
   const actionsInSlot = hasActionsInSlot(d);
-  const onDecided = () => void qc.invalidateQueries({ queryKey: ['dashboard'] });
+  const onDecided = () => (onConfirm ? onConfirm(t('decisionSaved')) : void qc.invalidateQueries({ queryKey: ['dashboard'] }));
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const risk = d.kind === 'tool_approval' ? riskFromRef(d.ref) : null;
@@ -221,60 +254,66 @@ export function DecisionRow({ d, choice }: { d: DashboardDecision; choice?: Deci
     ...(first || inline || actionsInSlot ? [{ label: openLabel, onSelect: go }] : []),
   ];
   return (
-    <li className={cn(ROW, choice && 'relative', choice?.selected && 'bg-selected')}>
-      <DecisionFace d={d} />
-      <div className="min-w-0 flex-1 basis-48">
-        <p className="flex min-w-0 items-center gap-2">
-          {choice ? (
-            <button
-              type="button"
-              data-needs-row={d.key}
-              aria-current={choice.selected || undefined}
-              onClick={choice.onSelect}
-              className="line-clamp-2 min-w-0 text-left text-base font-medium outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-honey"
-            >
-              {d.title}
-            </button>
-          ) : (
-            <span className="line-clamp-2 min-w-0 text-base font-medium">{d.title}</span>
-          )}
-          {d.kind === 'workflow_gate' && d.ref['rulesTotal'] && (
-            <Badge className="shrink-0" tone={d.ref['rulesSatisfied'] === 'true' ? 'success' : 'neutral'} title={t('decisions.gateRules')}>
-              {t('decisions.rules', { met: d.ref['rulesMet'] ?? '', total: d.ref['rulesTotal'] })}
-            </Badge>
-          )}
-        </p>
-        <RiskChips risk={risk} className="mt-1" />
-        <DecisionMeta d={d} />
-      </div>
-      <div className={cn(ACTIONS, actionsInSlot && 'flex-nowrap', choice && 'relative', opensFromDetails && 'hidden')}>
-        {opensFromDetails ? null : first ? (
-          <PrimaryAction action={first} risk={risk} pending={act.isPending && act.variables === first.id} disabled={act.isPending} onAct={() => act.mutate(first.id)} />
-        ) : actionsInSlot ? (
-          <ModuleSlot name="dashboard.decision" props={{ decision: d, onDecided }} />
-        ) : inline ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            aria-expanded={open}
-            aria-controls={panelId}
-            icon={<ChevronDown className={cn('size-4 transition-transform motion-reduce:transition-none', open && 'rotate-180')} />}
-            onClick={() => setOpen((v) => !v)}
-          >
-            {open ? t('decision.collapse') : inline}
-          </Button>
-        ) : (
-          <Button size="sm" variant="secondary" onClick={go}>
-            {openLabel}
-          </Button>
-        )}
-        <MoreActions title={d.title} items={menu} />
-      </div>
-      {inline && open && (
-        <div id={panelId} className={cn('w-full min-w-0 pb-1', choice && 'relative')}>
-          <ModuleSlot name="dashboard.decision" props={{ decision: d, onDecided }} />
+    <li>
+      <Collapse open={!decided?.folding} className={cn(ROW, choice && 'relative', choice?.selected && 'bg-selected')}>
+        <DecisionFace d={d} />
+        <div className="min-w-0 flex-1 basis-48">
+          <p className="flex min-w-0 items-center gap-2">
+            {choice ? (
+              <button
+                type="button"
+                data-needs-row={d.key}
+                aria-current={choice.selected || undefined}
+                onClick={choice.onSelect}
+                className="line-clamp-2 min-w-0 text-left text-base font-medium outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-honey"
+              >
+                {d.title}
+              </button>
+            ) : (
+              <span className="line-clamp-2 min-w-0 text-base font-medium">{d.title}</span>
+            )}
+            {d.kind === 'workflow_gate' && d.ref['rulesTotal'] && (
+              <Badge className="shrink-0" tone={d.ref['rulesSatisfied'] === 'true' ? 'success' : 'neutral'} title={t('decisions.gateRules')}>
+                {t('decisions.rules', { met: d.ref['rulesMet'] ?? '', total: d.ref['rulesTotal'] })}
+              </Badge>
+            )}
+          </p>
+          <RiskChips risk={risk} className="mt-1" />
+          <DecisionMeta d={d} />
         </div>
-      )}
+        {decided ? (
+          <DecidedNote said={decided.said} />
+        ) : (
+          <div className={cn(ACTIONS, actionsInSlot && 'flex-nowrap', choice && 'relative', opensFromDetails && 'hidden')}>
+            {opensFromDetails ? null : first ? (
+              <PrimaryAction action={first} risk={risk} pending={act.isPending && act.variables === first.id} disabled={act.isPending} onAct={() => act.mutate(first.id)} />
+            ) : actionsInSlot ? (
+              <ModuleSlot name="dashboard.decision" props={{ decision: d, onDecided }} />
+            ) : inline ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                aria-expanded={open}
+                aria-controls={panelId}
+                icon={<ChevronDown className={cn('size-4 transition-transform motion-reduce:transition-none', open && 'rotate-180')} />}
+                onClick={() => setOpen((v) => !v)}
+              >
+                {open ? t('decision.collapse') : inline}
+              </Button>
+            ) : (
+              <Button size="sm" variant="secondary" onClick={go}>
+                {openLabel}
+              </Button>
+            )}
+            <MoreActions title={d.title} items={menu} />
+          </div>
+        )}
+        {inline && open && !decided && (
+          <div id={panelId} className={cn('w-full min-w-0 pb-1', choice && 'relative')}>
+            <ModuleSlot name="dashboard.decision" props={{ decision: d, onDecided }} />
+          </div>
+        )}
+      </Collapse>
     </li>
   );
 }
