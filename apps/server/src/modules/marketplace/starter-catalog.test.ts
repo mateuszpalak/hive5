@@ -123,6 +123,22 @@ describe('starter catalog', async () => {
     expect(await nodesOf('0.1.0')).toEqual([]);
   });
 
+  it('the PRD and the plan name the project goal, and the released workflow takes the new agents (D240)', async () => {
+    const read = (kind: 'agent' | 'skill', slug: string, file: string) => readFile(join(index.latest(kind, slug)!.dir, file), 'utf8');
+    for (const text of [await read('skill', 'prd-writing', 'SKILL.md'), await read('agent', 'product-discovery', 'AGENT.md'), await read('agent', 'tech-planner', 'AGENT.md')]) {
+      expect(text).toContain('Project goals');
+      expect(text).toContain('supports no goal');
+    }
+    const before = ['agent:product-discovery', 'agent:tech-planner', 'skill:product-discovery', 'skill:technical-planning'].map((key) => [key, { version: '0.1.0', explicit: true }] as const);
+    const installed = new Map([...before, ['skill:prd-writing', { version: '0.1.1', explicit: false }]]);
+    const updated = planInstall(index, installed, { kind: 'agent', slug: 'product-discovery', version: '0.1.1' });
+    expect(updated.find((s) => s.slug === 'prd-writing')).toMatchObject({ action: 'update', version: '0.1.2' });
+    const fresh = planInstall(index, new Map(), { kind: 'workflow', slug: 'feature-delivery', version: '0.1.0' });
+    expect(fresh.filter((s) => ['product-discovery', 'tech-planner', 'prd-writing'].includes(s.slug) && s.version === '0.1.0')).toEqual([
+      expect.objectContaining({ kind: 'skill', slug: 'product-discovery' }),
+    ]);
+  });
+
   it('every installable item resolves its dependencies (plugins present)', () => {
     for (const item of items.filter(isInstallable)) {
       const deps = dependenciesOf(item);

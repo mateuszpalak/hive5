@@ -5723,3 +5723,20 @@ Engineering choices for the owner to review in the pull request, not owner decis
 Consequences: web only, no new dependency. Rules in `docs/DESIGN.md`, "Run pages".
 
 PRs: `feat/plq-996-steps-that-open` (PLQ-997), `feat/plq-998-live-status-line` (PLQ-998), `feat/plq-999-decided-rows-fold` (PLQ-999).
+
+<a id="d240"></a>
+## D240 (2027-01-02) A PRD and a plan name the project goal they support, or say that they support none
+
+Context: PLQ-1004. Every PRD invented its own goals, so nothing said whether a feature serves what the project wants to reach. This is a small trial without a new screen.
+
+Engineering choices for the owner to review in the pull request, not owner decisions:
+
+- **The goals are one knowledge document of the project titled exactly "Project goals"**, found with the search the agents already have. A template or a mark on the project would need code; it can come later if the trial works.
+- **People write it**: one or two goals, each with a metric, the value today and the target. An agent may propose the text, but is told never to create or change the document.
+- **"Supports no goal" is a normal answer.** An agent names a goal only when it can say why the metric moves.
+- **Without the document** the agents work as before, and the PRD says so once.
+- **It informs the person at the gate and blocks nothing** (D5).
+
+Consequences: catalog only: `prd-writing` 0.1.2, `product-discovery` and `tech-planner` 0.1.1. Organizations get them as an update; workflows that ask for `^0.1.0` take them unchanged. The rules are instructions to an agent, not checks by the server. After a few PRDs the owner decides whether goals deserve a screen.
+
+PRs: `feat/plq-1004-project-goals` (PLQ-1004).

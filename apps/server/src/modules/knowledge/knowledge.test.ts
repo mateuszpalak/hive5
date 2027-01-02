@@ -464,3 +464,18 @@ describe('guidelines', () => {
     expect((await t.services.knowledge.guidelinesFor(null, orgId)).docs).toHaveLength(0);
   });
 });
+
+describe('project goals', () => {
+  it('finds the goals of a project by their title among documents that mention them (D240)', async () => {
+    const create = (projectId: string, title: string, body: string, type = 'prd') =>
+      call<{ doc: KnowledgeDoc }>(owner.token, 'POST', '/docs', { scope: { kind: 'project', projectId }, type, title, body });
+    const made = await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner.token), payload: { name: 'Goals' } });
+    const { id } = (made.json() as { project: Project }).project;
+    const goals = await create(id, 'Project goals', 'Aktywne zespoły: 12 dziś, 40 do czerwca.', 'note');
+    await create(project.id, 'Project goals', 'Another project', 'note');
+    for (let i = 0; i < 10; i++) await create(id, `PRD: feature ${i}`, '**Project goal:** supports no goal. The project goals do not cover it. Project goals, project goals.');
+    const hits = await t.services.knowledge.search({ orgId, query: 'Project goals', viewer: { kind: 'user', id: owner.id }, scopes: ['project'], projectId: id, limit: 8 });
+    expect(hits[0]!.doc.id).toBe(goals.body.doc.id);
+    expect(hits.filter((h) => h.doc.title === 'Project goals')).toHaveLength(1);
+  });
+});
