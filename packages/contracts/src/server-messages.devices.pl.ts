@@ -33,4 +33,6 @@ export const SERVER_MESSAGES_DEVICES_PL: ServerTranslation<typeof SERVER_MESSAGE
   orcaHandoffNotFound: 'Nie znaleziono przekazania do Orca',
   rexIntegrationOff: 'Integracja z Rex jest wyłączona. Włącz ją w Ustawienia → Funkcje',
   showingRexSessionsTurnedOffDevice: 'Pokazywanie sesji Rex jest wyłączone dla tego urządzenia',
+  deviceUpdateOwnerOnly: 'Urządzenie może zaktualizować tylko jego właściciel',
+  deviceUpdateNotSupported: 'Tego urządzenia nie da się jeszcze zaktualizować stąd; uruchom na nim instalator jeszcze raz',
 };

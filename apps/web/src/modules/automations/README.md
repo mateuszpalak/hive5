@@ -17,9 +17,8 @@ Design v2 (PLQ-702, D113): the list (`AutomationsPage`, `AutomationList`) is a t
 mono "trigger → actions" line, on behalf of, next run, last run as a dot and a word); its columns follow the list's
 width (container queries). `?selected=<id>` opens the inspector (`AutomationInspector`: who pays, the trigger,
 condition and action chain, the five latest runs, Run now / Edit / Open); from 1280 px it sits beside the list,
-below that it is a drawer, and it stays closed until a row is selected. The section panel lists All / On / Failing
-with counts (`useAutomationsViews`, current project plus unscoped), the automations only on an automation's page, and
-the templates (`TemplatesBlock`), folded into one row once the project has an automation.
+below that it is a drawer, and it stays closed until a row is selected. The tabs of the page are All / On / Failing
+with counts (`useAutomationsViews`, current project plus unscoped); the menu lists the automations only on an automation's page (D236).
 
 Design v2, detail and form (PLQ-710, D113): the automation page has Run now beside the name and Edit, Turn off / Turn
 on, Publish and Delete in the "…" menu of the top bar (D218), the status chips and the run history (a dot, the status word with ×N, the source and summary, mono time;

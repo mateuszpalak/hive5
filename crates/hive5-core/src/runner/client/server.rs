@@ -35,6 +35,14 @@ impl Runner {
                     let _ = self.controls.send(Control::Steer { run_id: run_id.clone(), session_id, text });
                 }
             }
+            "runner.update" => {
+                if v.get("cancel").and_then(Value::as_bool) == Some(true) {
+                    self.self_update.cancel();
+                } else {
+                    self.self_update.want();
+                }
+                self.report_update();
+            }
             "run.release" => self.release_kept(&run_id),
             "run.interrupt" => {
                 if let Some(session_id) = session_of(self) {

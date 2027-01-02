@@ -7,7 +7,6 @@ vi.mock('@/shell', async (original) => ({
   ...(await original<typeof import('@/shell')>()),
   useSession: () => ({ hasRole: (r: string) => r === 'member' || h.role === 'admin' }),
   TopBarActions: () => null,
-  usePanelCollapsed: () => [false, () => {}],
 }));
 vi.mock('./api', () => ({
   useLinearStatus: () => ({ data: { installed: true, configured: false, setupNeeded: true, error: 'Complete the Linear settings: Team' } }),

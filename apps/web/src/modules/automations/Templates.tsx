@@ -1,14 +1,11 @@
 import { Plus } from 'lucide-react';
-import { cn, Disclosure } from '@/ui';
+import { cn } from '@/ui';
 import { TEMPLATES, type TemplateId } from './logic';
 import { openNewAutomation } from './new-automation';
-import { automationsMessages } from './messages';
-
-const { t } = automationsMessages;
 
 const TEMPLATE_IDS = Object.keys(TEMPLATES) as TemplateId[];
 
-export function TemplateCards({ className, clamp }: { className?: string; clamp?: boolean }) {
+export function TemplateCards({ className }: { className?: string }) {
   return (
     <ul className={cn('grid gap-1.5', className)}>
       {TEMPLATE_IDS.map((id) => {
@@ -22,7 +19,7 @@ export function TemplateCards({ className, clamp }: { className?: string; clamp?
             >
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium text-ink">{template.title}</span>
-                <span className={cn('block text-small text-muted', clamp && 'line-clamp-2')}>{template.description}</span>
+                <span className="block text-small text-muted">{template.description}</span>
               </span>
               <Plus className="mt-0.5 size-3.5 shrink-0 text-subtle group-hover:text-ink" aria-hidden />
             </button>
@@ -30,20 +27,5 @@ export function TemplateCards({ className, clamp }: { className?: string; clamp?
         );
       })}
     </ul>
-  );
-}
-
-export function TemplatesBlock({ folded }: { folded: boolean }) {
-  if (folded)
-    return (
-      <Disclosure title={t('templates')} className="px-1">
-        <TemplateCards clamp />
-      </Disclosure>
-    );
-  return (
-    <section aria-label={t('templates')}>
-      <h3 className="px-2 pt-3 pb-1.5 text-xs font-medium text-subtle">{t('templates')}</h3>
-      <TemplateCards clamp />
-    </section>
   );
 }

@@ -5,7 +5,7 @@ import { defineWebModule } from '@/shell';
 import { useKnowledgeSearchValue } from './settings-values';
 import { knowledgeMessages } from './messages';
 import { knowledgePanelViews } from './views';
-import { KnowledgeTreeBlock, NewDocumentAction } from './panel';
+import { NewDocumentAction } from './panel';
 import { knowledgePaletteSources } from './palette';
 import { KnowledgeRealtime } from './KnowledgeRealtime';
 import { SemanticSettingsPanel } from './SemanticSettingsPanel';
@@ -32,12 +32,10 @@ export default defineWebModule({
       icon: BookOpen,
       order: 50,
       useViews: knowledgePanelViews,
-      foldableGroups: { openByDefault: [] },
       panelAction: NewDocumentAction,
-      pageHasPanelAction: true,
+      menuPlacement: 'more',
     },
   ],
-  sidebarSections: [{ id: 'knowledge.tree', nav: '/knowledge', order: 10, component: KnowledgeTreeBlock, placement: 'before-views' }],
   settingsSections: [
     {
       id: 'knowledge-search',

@@ -62,7 +62,7 @@ export function MarketplacePage() {
           </>
         }
       />
-      <NavTabs<MarketplaceTab> label={tr('categories')} value={tab} items={tabs} className="md:hidden" />
+      <NavTabs<MarketplaceTab> label={tr('categories')} value={tab} items={tabs} />
       <SectionToolbar search={{ value: query, onChange: setQuery, placeholder: tr('searchTheMarketplace2'), label: tr('searchTheMarketplace'), hint: tr('searchByNameDescriptionOr') }} />
       <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:px-6">
         {tab === 'installed' || tab === 'updates' ? (

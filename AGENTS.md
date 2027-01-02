@@ -171,7 +171,7 @@ These are decided (see `docs/decisions.md`). Code that touches them keeps them t
 
 ## 7. Design rules (from `docs/DESIGN.md`, D15, D113)
 
-- The look is the Hive5 v2 design system (D113): Inter and JetBrains Mono (bundled, no font CDN),
+- The look is the Hive5 v2 design system (D113): the system font on Apple devices and Inter elsewhere (D236), JetBrains Mono (bundled, no font CDN),
   cool neutrals, honey as the only brand colour. New code uses the v2 tokens (`bg`, `panel`,
   `raised`, `ink`, `muted`, `subtle`, `line`, `line-strong`, `selected`, `honey`, `waiting`, the
   status colours); the older names (`surface`, `fg`, `border`, `accent`…) are aliases.

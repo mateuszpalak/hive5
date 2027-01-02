@@ -54,11 +54,12 @@ export interface NavItem {
   badgeTone?: 'waiting' | 'quiet';
   match?: readonly string[];
   placement?: 'footer';
+  menuPlacement?: 'more' | 'section';
+  menuLabel?: string;
   phonePlacement?: 'more';
   commands?: PaletteCommand[];
   useViews?: () => readonly NavView[];
   panelAction?: ComponentType;
-  pageHasPanelAction?: boolean;
   foldableGroups?: { openByDefault: readonly string[] };
 }
 
@@ -88,7 +89,7 @@ export interface SidebarSection {
   order: number;
   component: ComponentType;
   filters?: readonly SidebarFilter[];
-  placement?: 'before-views';
+  show?: 'always' | 'detail';
 }
 
 export type SettingsGroup = 'account' | 'agents' | 'team' | 'connections' | 'app';
@@ -283,7 +284,7 @@ export interface DeviceToolsSlotProps {
 }
 
 export interface ShellTopBarSlotProps {
-  variant: 'bar' | 'mobile';
+  variant: 'bar' | 'mobile' | 'menu';
 }
 
 export interface RunEnvironmentSlotProps {

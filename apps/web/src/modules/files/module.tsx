@@ -15,6 +15,7 @@ export default defineWebModule({
       },
       icon: Paperclip,
       order: 55,
+      menuPlacement: 'more',
       useViews: filesViews,
     },
   ],

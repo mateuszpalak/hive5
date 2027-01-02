@@ -58,7 +58,6 @@ export function FilesPage() {
         <PageHeader width="wide" title={t('nav')} description={t('page.description')} />
         <NavTabs<FilesTab>
           width="wide"
-          className="md:hidden"
           label={t('tabs.label')}
           value={tab}
           items={FILE_TABS.map(({ id, label, icon }) => ({ id, label, icon, to: '/files', ...(id === 'all' ? {} : { search: { kind: id } }) }))}

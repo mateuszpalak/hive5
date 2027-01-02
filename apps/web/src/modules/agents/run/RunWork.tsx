@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { isRunActive, runMessage, type AgentActivityRow, type AgentRunDetails, type RunStatus } from '@hive/contracts';
 import { ModuleSlot, useSession } from '@/shell';
-import { Avatar, Markdown, Spinner } from '@/ui';
+import { Avatar, Markdown } from '@/ui';
 import { ActivityView } from '../ActivityView';
 import { RunDecisions } from '../agent-decisions';
 import { ApprovalCard } from '../ApprovalCard';
@@ -9,10 +9,12 @@ import { ContinuationNote } from '../continue-run';
 import { RunPlans } from '../plan-first';
 import { RunCodeReview } from '../review/CodeReview';
 import { runMessages } from '../run.messages';
+import { toolsByRow } from '../tool-data';
 import { RunToolRefusals } from '../tool-refusals';
 import type { TranscriptItem } from '../transcript';
 import type { AgentApproval } from '../types';
 import { approvalAnchor, ERROR_ANCHOR, errorFitsTheBar, PLANS_ANCHOR } from './NextStep';
+import { RunStatusLine } from './RunStatusLine';
 import { Item } from './transcript-items';
 
 const { t } = runMessages;
@@ -45,6 +47,7 @@ function FirstMessage({ run }: { run: AgentRunDetails }) {
 
 export function RunWork({ run, status, approvals, rows, loading, items, pending, children }: RunWorkProps) {
   const active = isRunActive(status);
+  const tools = useMemo(() => toolsByRow(rows, items), [rows, items]);
   const lastTextKey = items.findLast((i) => i.kind === 'text')?.key ?? null;
   const texts = items.filter((i) => i.kind === 'text' && (i.streaming || i.key === lastTextKey));
   const streaming = texts.some((i) => i.kind === 'text' && i.streaming);
@@ -53,7 +56,7 @@ export function RunWork({ run, status, approvals, rows, loading, items, pending,
     <>
       <ContinuationNote run={run} />
       <FirstMessage run={run} />
-      {(steps.length > 0 || texts.length === 0) && <ActivityView rows={steps} loading={loading} />}
+      {(steps.length > 0 || texts.length === 0) && <ActivityView rows={steps} tools={tools} loading={loading} />}
       <div id={PLANS_ANCHOR} className="empty:hidden">
         <RunPlans runId={run.id} planFirst={run.planPhase != null} />
       </div>
@@ -66,12 +69,7 @@ export function RunWork({ run, status, approvals, rows, loading, items, pending,
             <ApprovalCard approval={a} compact />
           </div>
         ))}
-      {active && !streaming && status !== 'blocked' && (
-        <p className="flex items-center gap-2 text-sm text-muted">
-          <Spinner className="size-4" />
-          {status === 'running' ? t('page.working') : t('page.queued')}
-        </p>
-      )}
+      <RunStatusLine run={run} status={status} rows={steps} streaming={streaming} />
       <RunToolRefusals runId={run.id} runActive={active} />
       <RunDecisions runId={run.id} />
       <RunCodeReview run={{ ...run, status }} />

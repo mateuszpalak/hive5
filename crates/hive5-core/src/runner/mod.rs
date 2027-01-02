@@ -4,6 +4,7 @@ pub mod outbox;
 pub mod pairing;
 pub mod registry;
 pub mod sandbox;
+pub mod self_update;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

@@ -96,7 +96,7 @@ hive5-core status | ls | read <id> | attach <id> [--control] | kill <id> | appro
 hive5-core herdr status | ls | read <id> | set [--export on|off] [--import on|off]   # §17
 hive5-core env set <repoId> <NAME> | list <repoId> | unset <repoId> <NAME>   # values of a project environment, §20
 hive5-core schema [--json-schema]               # prints the OpenRPC document (or the frame JSON Schema)
-hive5-core --version                            # "hive5-core 0.2.0 (protocol 1)"
+hive5-core --version                            # "hive5-core 0.2.1 (protocol 1)"
 ```
 
 - `daemon` without `--foreground` daemonizes (unix: double fork + `setsid`, stdio to
@@ -1647,6 +1647,7 @@ server sends depends on the device (`agents/run/backends/device.ts`, `dispatch`)
 | `local.input {attachId, data}` / `local.resize {attachId, cols, rows}` / `local.detach {attachId}` (feature `local_sessions_live`) | `herdr.input` (refused: `local.input.rejected {attachId, error, reason}`; an unknown view: `local.detached {reason: removed}`) / `herdr.resize` / `herdr.detach` |
 | `claude.list {requestId, limit?}` (feature `claude_sessions`) | `claude.list.result {requestId, sessions \| error}`: the device's Claude Code CLI conversations (§18) |
 | `claude.read {requestId, sessionId}` (feature `claude_sessions`) | `claude.read.result {requestId, transcript \| error}`: one conversation's bounded transcript (§18) |
+| `runner.update {cancel?}` (feature `self_update`, only runners with the update helper, PLQ-995) | wait until no run is active, then ask the root helper to install the newest signed release; `cancel` only while waiting (docs/RUNNER-VPS.md) |
 | `config.max_runs {requestId, maxConcurrentRuns}` (feature `max_runs_config`, PLQ-679, D103) | clamp to 1…64, store in `runner.json` → `maxConcurrentRuns`, apply to the next `run.start` without reconnecting, `config.max_runs.result {requestId, maxConcurrentRuns}` (the value in force) or `config.max_runs.result {requestId, error}` when it could not be saved (nothing changes) (§10.1) |
 | `judge.start {requestId, provider, model?, system, prompt, timeoutMs}` (feature `judge`, PLQ-571) | `judge.result {requestId, text, model, truncated, durationMs}` or `judge.result {requestId, code, error}`: one tool-less model turn on the device user's login (§10.7) |
 | `review.git {requestId, cwd, op, …}` (feature `result_snapshots`, PLQ-572) | `review.git.result {requestId, result \| error}`: a result review git operation in a mapped repository (§10.8) |
@@ -1659,6 +1660,7 @@ server sends depends on the device (`agents/run/backends/device.ts`, `dispatch`)
 | session accepted in a mapped repository (feature `result_snapshots`) | `run.snapshot {runId, cwd, commit, head, branch}` right after `run.accepted` (§10.8) |
 | connected, then every 15 minutes (feature `provider_status`) | `device.providers {providers: [{id, loggedIn, email?, plan?, error?}]}` (§10.9) |
 | connected, then every 5 minutes (feature `provider_limits`) | `device.limits {provider, limits: {provider, windows: [{id, label, usedPercent, resetsAt}], fetchedAt, stale}}` (§10.9) |
+| after the hello and on every change (feature `self_update`, PLQ-995) | `device.update {state: idle\|waiting\|updating\|failed, release, error}`; while `updating`, a `run.start` gets `run.rejected {busy}` |
 | 2 s after the hello, then every 15 s (feature `host_metrics`, PLQ-789) | `device.metrics {metrics: {cpuPercent, cpuCount, memoryUsed, memoryTotal, diskUsed?, diskTotal?}}` (§10.9) |
 | `agent.turn.finished` | `run.done {runId, seq, status (succeeded/failed/cancelled; interrupted → failed unless recovered), result, error, providerSessionId: claudeSessionId, usage, reason?: 'restart' (interrupted, not recovered; PLQ-436: the server waits for "Continue")}`; the session is then killed (state kept for the transcript) |
 

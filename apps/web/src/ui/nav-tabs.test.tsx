@@ -63,13 +63,15 @@ describe('<NavTabs> (D59)', () => {
     expect(opened.list).toEqual([{ to: '/workflows', search: { tab: 'runs' } }]);
   });
 
-  it('draws every tab as a pill: the selected one filled with the stronger stroke, the others quiet (D69)', () => {
+  it('draws every tab as a pill: only the selected one filled, no stroke and no icons on a wide screen (D69, D236)', () => {
     render(<NavTabs label="Workflow" value="runs" items={items} />);
     const [defs, runs, approvals] = screen.getAllByRole('tab');
     for (const tab of [defs!, runs!, approvals!]) expect(tab.className).toMatch(/\brounded-full\b.*\bh-control-md\b|\bh-control-md\b.*\brounded-full\b/);
     const mark = runs!.querySelector('[data-selection-mark]')!;
     expect(mark.className).toContain('bg-selected');
-    expect(mark.className).toContain('border-border-strong');
+    expect(mark.className).not.toContain('border-border-strong');
+    expect(defs!.className).toContain('md:border-transparent');
+    expect(defs!.className).toContain('md:[&>svg]:hidden');
     expect(defs!.querySelector('[data-selection-mark]')).toBeNull();
     expect(runs!.className).toContain('text-fg');
     expect(defs!.className).not.toContain('bg-selected');
@@ -90,7 +92,7 @@ describe('<NavTabs> (D59)', () => {
     );
     const inbox = screen.getByRole('tab', { name: /Inbox/ });
     expect(inbox.textContent).toBe('Inbox99+');
-    expect(inbox.querySelector('.bg-accent-soft')).toBeTruthy();
+    expect(inbox.querySelector('.bg-accent-soft')).toBeNull();
     rerender(
       <NavTabs
         label="Dashboard"

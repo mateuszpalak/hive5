@@ -225,6 +225,7 @@ file, so they are never in the server's process environment. Keep it `chmod 600`
 | `HIVE_ORG_NAME` | no | `Hive5` | organization created for the first user |
 | `HIVE_INTEGRATIONS_ALLOWED_PRIVATE_HOSTS` | no | empty | host names of self-hosted GitHub, Sentry or git servers that are on a private network or use http; everything else must be public (D155) |
 | `HIVE_REPO_ROOTS` | no | empty | folders (inside the container) that repositories given as a server path or `file://` may be in (D155) |
+| `HIVE_RUNNER_RELEASE_URL` | no | `https://hive5.run/download/core/LATEST` when `HIVE_DESKTOP_UPDATE_MANIFEST_URL` is set, else empty | where the server reads the name of the newest hive5-core release; empty = no update hints for runners |
 | `HIVE_PREVIEW_URL` | no | empty | address pattern of live previews, for example `https://*.hive-previews.net`; empty = previews are off ([below](#live-previews-d194)) |
 | `POSTGRES_USER`, `POSTGRES_DB` | no | `hive` | database user and name (set before the first start) |
 

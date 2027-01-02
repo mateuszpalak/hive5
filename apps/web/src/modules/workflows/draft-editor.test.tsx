@@ -13,7 +13,6 @@ vi.mock('@/shell', async () => {
     ...i18n,
     api: apiModule.api,
     ApiError: apiModule.ApiError,
-    usePanelCollapsed: () => [false, () => {}],
     useSession: () => ({ projects: [], project: null, org: { id: 'org-1' }, user: { id: 'u1' }, hasRole: env.hasRole }),
     useBreadcrumbTail: () => {},
     TopBarActions: () => null,

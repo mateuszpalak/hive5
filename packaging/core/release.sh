@@ -42,6 +42,9 @@ Environment:
   HIVE5_GITHUB_REPO GitHub repository of the releases (default mateuszpalak/hive5)
   DOCKER            docker command (default docker; on a host where your user is not in the
                     docker group wrap the whole release in `sg docker -c '...'`)
+  HIVE5_CORE_SIGNING_KEY
+                    private key that signs SHA256SUMS before publishing (default
+                    ~/.hive5-release/core-signing-key.pem, made by create-signing-key.sh)
   HIVE5_CORE_ARCHS  architectures to build (default "x86_64 aarch64")
 
 Publishing needs a logged-in GitHub CLI (`gh auth login`) or GH_TOKEN with contents: write.
@@ -189,9 +192,25 @@ if remote=$(curl -fsSL "$public/SHA256SUMS" 2>/dev/null); then
   echo "[core] core/$release is already published with the same checksums; uploading again"
 fi
 
+signing_key=${HIVE5_CORE_SIGNING_KEY:-$HOME/.hive5-release/core-signing-key.pem}
+public_key=$(sed -n "/^  signing_key='/,/'\$/p" "$repo/apps/landing/public/runner.sh" | sed "s/^  signing_key='//; s/'\$//")
+signature=()
+if [[ -n "$public_key" ]]; then
+  if ! openssl dgst -sha256 -verify <(printf '%s\n' "$public_key") -signature "$out/SHA256SUMS.sig" "$out/SHA256SUMS" >/dev/null 2>&1; then
+    [[ -f "$signing_key" ]] || { echo "error: no signing key at $signing_key; runners refuse an unsigned release" >&2; exit 1; }
+    echo "[core] signing SHA256SUMS with $signing_key ..."
+    openssl dgst -sha256 -sign "$signing_key" -out "$out/SHA256SUMS.sig" "$out/SHA256SUMS"
+  fi
+  openssl dgst -sha256 -verify <(printf '%s\n' "$public_key") -signature "$out/SHA256SUMS.sig" "$out/SHA256SUMS" >/dev/null \
+    || { echo "error: the signature does not match the public key in runner.sh" >&2; exit 1; }
+  signature=("$out/SHA256SUMS.sig")
+else
+  echo "[core] note: runner.sh has no signing key yet, so this release is not signed (packaging/core/create-signing-key.sh)"
+fi
+
 gh_require
 gh_release_ensure "core-v$release" "$commit" "hive5-core $release" "Static Linux binaries of hive5-core for headless runners. Install with https://hive5.run/runner.sh (docs/RUNNER-VPS.md)." release
-gh_release_upload "core-v$release" "$out"/hive5-core-* "$out/SHA256SUMS"
+gh_release_upload "core-v$release" "$out"/hive5-core-* "$out/SHA256SUMS" "${signature[@]}"
 gh_release_ensure core-latest "$commit" "hive5-core: latest release pointer" "Holds LATEST, the name of the newest hive5-core release, served at https://hive5.run/download/core/LATEST." pointer
 gh_release_upload core-latest "$dist/LATEST"
 echo "[core] published https://hive5.run/download/core/$release (core/LATEST updated)"

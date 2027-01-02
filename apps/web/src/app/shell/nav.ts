@@ -135,6 +135,17 @@ export function mainNavItems(items: NavItem[] = allNavItems): NavItem[] {
   return items.filter((item) => item.placement === undefined);
 }
 
+export interface MenuGroups {
+  rows: NavItem[];
+  more: NavItem[];
+  sections: NavItem[];
+}
+
+export function menuGroups(items: readonly NavItem[]): MenuGroups {
+  const placed = (placement: NavItem['menuPlacement']) => items.filter((item) => item.menuPlacement === placement);
+  return { rows: placed(undefined), more: placed('more'), sections: placed('section').sort((a, b) => (a.menuLabel ? 0 : 1) - (b.menuLabel ? 0 : 1) || a.order - b.order) };
+}
+
 export function footerNavItems(items: NavItem[] = allNavItems): NavItem[] {
   return items.filter((item) => item.placement === 'footer').sort((a, b) => a.order - b.order);
 }
