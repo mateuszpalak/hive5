@@ -71,7 +71,7 @@ export function SetupCard() {
       <CardHead
         lead={
           <span key={hop} className={cn('shrink-0', hop > 0 && 'onboarding-hop')}>
-            <Avatar kind="agent" name="Guide" slug="guide" size="md" />
+            <Avatar kind="agent" name="Guide" slug="hive5-guide" size="md" />
           </span>
         }
         title={

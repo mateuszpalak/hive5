@@ -1,5 +1,6 @@
 import { useCallback, useMemo, type HTMLAttributes } from 'react';
 import type { Actor, Id, TaskSourceKind } from '@hive/contracts';
+import { useAgentList } from '@/shell';
 import { Avatar, Badge, cn } from '@/ui';
 import { useAssignees } from './api';
 import { SOURCE_LABEL } from './format';
@@ -67,13 +68,15 @@ export function useActorLookup() {
 
 export function ActorAvatar({ actor, size = 'xs', className }: { actor: Actor | null; size?: 'xs' | 'sm' | 'md'; className?: string }) {
   const { find } = useActorLookup();
+  const agents = useAgentList().data;
   if (!actor) return null;
-  if (actor.kind === 'system') return <Avatar name="Hive5" src={null} size={size} kind="agent" {...(className ? { className } : {})} />;
+  if (actor.kind === 'system') return <Avatar name="Hive5" src={null} size={size} kind="agent" brand {...(className ? { className } : {})} />;
   const opt = find(actor);
   return (
     <Avatar
       name={opt?.name ?? (actor.kind === 'agent' ? 'Agent' : '?')}
       src={opt?.avatar ?? null}
+      slug={actor.kind === 'agent' ? (agents?.find((a) => a.id === actor.id)?.slug ?? null) : null}
       size={size}
       kind={actor.kind}
       {...(opt?.status ? { status: opt.status } : {})}

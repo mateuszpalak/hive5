@@ -1615,3 +1615,8 @@ a decision, add or move the path here.
 - `apps/server/src/modules/runners/updates.ts`
 - `apps/server/src/modules/runners/routes/updates.ts`
 - `apps/web/src/modules/runners/DeviceUpdate.tsx`
+
+## D241: A colour for each agent and quiet hints in the menu
+
+- `apps/web/src/ui/`: `Avatar.tsx` (`agentHue`, `still`, `brand`), `mascot-mood.css` (`.agent-tile`)
+- `apps/web/src/modules/chat/`: `row-hint.tsx`, `PinnedAgents.tsx`, `sidebar-rows.tsx`, `Sidebar.tsx`

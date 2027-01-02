@@ -31,9 +31,38 @@ const DOT: Record<Size, string> = { xs: 'size-1.5', sm: 'size-2', md: 'size-2', 
 
 export const BEE_HUES = ['#f5a524', '#e8862a', '#f0c94a', '#d9a23a', '#c97a1e'] as const;
 
+const TILE_SHAPE = 'rounded-[32%]';
 const PLUSH =
-  'rounded-[32%] bg-[radial-gradient(120%_120%_at_30%_15%,#fffaf0_0%,#fdeccb_55%,#f8d99a_100%)] shadow-[inset_0_-2px_4px_rgb(146_64_14/0.14),inset_0_1px_0_rgb(255_255_255/0.8),0_1px_2px_rgb(120_53_15/0.14)] ring-1 ring-amber-900/10 ring-inset dark:bg-[radial-gradient(120%_120%_at_30%_15%,#54401c_0%,#3a2b12_60%,#2a1f0d_100%)] dark:shadow-[inset_0_-2px_4px_rgb(0_0_0/0.35),inset_0_1px_0_rgb(255_255_255/0.08)] dark:ring-amber-200/10';
+  'bg-[radial-gradient(120%_120%_at_30%_15%,#fffaf0_0%,#fdeccb_55%,#f8d99a_100%)] shadow-[inset_0_-2px_4px_rgb(146_64_14/0.14),inset_0_1px_0_rgb(255_255_255/0.8),0_1px_2px_rgb(120_53_15/0.14)] ring-1 ring-amber-900/10 ring-inset dark:bg-[radial-gradient(120%_120%_at_30%_15%,#54401c_0%,#3a2b12_60%,#2a1f0d_100%)] dark:shadow-[inset_0_-2px_4px_rgb(0_0_0/0.35),inset_0_1px_0_rgb(255_255_255/0.08)] dark:ring-amber-200/10';
 const STITCH = 'after:pointer-events-none after:absolute after:inset-[3px] after:rounded-[inherit] after:border after:border-dashed after:border-amber-800/20 dark:after:border-amber-200/15';
+
+const COLOURED_TILE = 'agent-tile shadow-[inset_0_-2px_4px_rgb(0_0_0/0.08),0_1px_2px_rgb(0_0_0/0.08)] ring-1 ring-black/10 ring-inset dark:ring-white/10';
+
+export const AGENT_HUES = [250, 175, 305, 215, 350, 140] as const;
+
+function agentSeed(slug: string | null | undefined, name: string): string {
+  return (slug || name)
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[łŁ]/g, 'l')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+const CATALOG_AGENTS_SPREAD = 2378;
+
+function evenHash(seed: string): number {
+  let h = CATALOG_AGENTS_SPREAD;
+  for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  h = Math.imul(h ^ (h >>> 15), 2246822507);
+  return (h ^ (h >>> 13)) >>> 0;
+}
+
+export function agentHue(slug: string | null | undefined, name = ''): number | null {
+  const seed = agentSeed(slug, name);
+  return seed ? AGENT_HUES[evenHash(seed) % AGENT_HUES.length]! : null;
+}
 
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -91,6 +120,8 @@ export interface AvatarProps {
   kind?: 'user' | 'agent';
   status?: AgentStatus | PresenceStatus;
   mood?: AgentMood;
+  still?: boolean;
+  brand?: boolean;
   className?: string;
 }
 
@@ -148,6 +179,8 @@ interface FaceProps {
   slug: string | null | undefined;
   size: Size;
   live: AgentMood | null;
+  still: boolean;
+  brand: boolean;
   broken: string | null;
   onBroken: (src: string) => void;
 }
@@ -180,12 +213,24 @@ export function PlushMascot({ image, live, onBroken, className }: PlushMascotPro
   );
 }
 
-function PlushAgent({ name, src, slug, size, live, broken, onBroken }: FaceProps) {
+function PlushAgent({ name, src, slug, size, live, still, brand, broken, onBroken }: FaceProps) {
   const image = plushImage(src, slug, name, broken);
+  const plush = image.startsWith('/mascots/');
+  const hue = plush && !brand ? agentHue(slug, name) : null;
   return (
-    <span data-agent-tile className={cn(sizes[size], 'relative inline-flex items-center justify-center overflow-hidden', PLUSH, (size === 'lg' || size === 'tile' || size === 'xl') && STITCH)}>
-      {image.startsWith('/mascots/') ? (
-        <PlushMascot image={image} live={!!live} onBroken={onBroken} className={cn('inset-[4%] translate-y-[3%]', size === 'xs' && 'mascot-still')} />
+    <span
+      data-agent-tile
+      {...(hue === null ? {} : { style: { '--agent-hue': hue } as CSSProperties })}
+      className={cn(
+        sizes[size],
+        'relative inline-flex items-center justify-center overflow-hidden',
+        TILE_SHAPE,
+        hue === null ? PLUSH : COLOURED_TILE,
+        hue === null && (size === 'lg' || size === 'tile' || size === 'xl') && STITCH,
+      )}
+    >
+      {plush ? (
+        <PlushMascot image={image} live={!!live} onBroken={onBroken} className={cn('inset-[4%] translate-y-[3%]', (still || size === 'xs') && 'mascot-still')} />
       ) : (
         <img src={image} alt="" draggable={false} referrerPolicy="no-referrer" onError={() => onBroken(image)} className="relative size-full object-cover" />
       )}
@@ -193,7 +238,7 @@ function PlushAgent({ name, src, slug, size, live, broken, onBroken }: FaceProps
   );
 }
 
-export function Avatar({ name, src, slug, size = 'md', kind = 'user', status, mood, className }: AvatarProps) {
+export function Avatar({ name, src, slug, size = 'md', kind = 'user', status, mood, still = false, brand = false, className }: AvatarProps) {
   const [broken, setBroken] = useState<string | null>(null);
   const dot = status && <StatusDot status={status} className={cn('absolute -right-0.5 -bottom-0.5 ring-2 ring-bg', DOT[size])} />;
 
@@ -201,7 +246,7 @@ export function Avatar({ name, src, slug, size = 'md', kind = 'user', status, mo
     const live = mood && LIVE_SIZES.has(size) ? mood : null;
     return (
       <AgentFrame name={name} live={live} dot={dot} className={className}>
-        <PlushAgent name={name} src={src} slug={slug} size={size} live={live} broken={broken} onBroken={setBroken} />
+        <PlushAgent name={name} src={src} slug={slug} size={size} live={live} still={still} brand={brand} broken={broken} onBroken={setBroken} />
       </AgentFrame>
     );
   }

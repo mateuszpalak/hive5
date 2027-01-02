@@ -1,6 +1,7 @@
+import type { ReactElement } from 'react';
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Avatar, BEE_HUES, beeAvatar, beeHue, chosenBeeHue } from './Avatar';
+import { AGENT_HUES, Avatar, BEE_HUES, agentHue, beeAvatar, beeHue, chosenBeeHue } from './Avatar';
 import { celebrate } from './celebrate';
 import { EmptyState } from './EmptyState';
 import { DEFAULT_MASCOT, resolveAgentAvatar } from './mascots';
@@ -39,6 +40,42 @@ describe('resolveAgentAvatar', () => {
     expect(resolveAgentAvatar('🦊', null, 'x').image).toBeNull();
     expect(resolveAgentAvatar('https://x.test/a.png', null, 'x').image).toBe('https://x.test/a.png');
     expect(resolveAgentAvatar(null, 'team-digest', 'team-digest').image).toBe('/mascots/team-digest.webp');
+  });
+});
+
+describe('the colour of an agent', () => {
+  const tile = (ui: ReactElement) => render(ui).container.querySelector<HTMLElement>('[data-agent-tile]')!;
+  const hueOf = (ui: ReactElement) => tile(ui).style.getPropertyValue('--agent-hue');
+
+  it('is the same wherever the agent shows, with a slug or only a name', () => {
+    expect(AGENT_HUES).toContain(agentHue('code-reviewer'));
+    expect(agentHue(null, 'Code Reviewer')).toBe(agentHue('code-reviewer', 'Renamed'));
+    expect(agentHue(null, 'Strażnik wydań')).toBe(agentHue('straznik-wydan'));
+    expect(hueOf(<Avatar kind="agent" name="Ala" slug="ala" size="sm" />)).toBe(hueOf(<Avatar kind="agent" name="" slug="ala" size="xl" />));
+  });
+
+  it('spreads the agents over all colours', () => {
+    const catalog = ['hive5-guide', 'code-reviewer', 'implementer', 'qa-tester', 'bug-triager', 'tech-planner', 'product-discovery', 'team-digest'];
+    expect(new Set(catalog.map((slug) => agentHue(slug))).size).toBe(AGENT_HUES.length);
+    const counts = new Map<number | null, number>();
+    for (let i = 0; i < 600; i++) counts.set(agentHue(`agent-${i}`), (counts.get(agentHue(`agent-${i}`)) ?? 0) + 1);
+    expect(counts.size).toBe(AGENT_HUES.length);
+    for (const count of counts.values()) expect(count).toBeGreaterThan(70);
+  });
+
+  it('stays clear of honey and amber', () => {
+    for (const hue of AGENT_HUES) expect(hue > 120 && hue <= 350).toBe(true);
+  });
+
+  it('leaves uploads, Hive5 itself and an unnamed agent on the plain tile', () => {
+    expect(hueOf(<Avatar kind="agent" name="Ala" src="https://x.test/a.png" />)).toBe('');
+    expect(hueOf(<Avatar kind="agent" name="Hive5" brand />)).toBe('');
+    expect(hueOf(<Avatar kind="agent" name="" />)).toBe('');
+  });
+
+  it('keeps the wings still where asked', () => {
+    expect(tile(<Avatar kind="agent" name="Ala" size="sm" still />).querySelector('.mascot-still')).toBeTruthy();
+    expect(tile(<Avatar kind="agent" name="Ala" size="sm" />).querySelector('.mascot-still')).toBeNull();
   });
 });
 

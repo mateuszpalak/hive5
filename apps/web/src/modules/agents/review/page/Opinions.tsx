@@ -60,11 +60,12 @@ function AskAgentDialog({ review, open, onClose }: { review: ResultReview; open:
 }
 
 function OpinionCard({ opinion: o }: { opinion: ReviewOpinion }) {
+  const agent = useAgents().data?.find((a) => a.id === o.agentId);
   const done = o.status === 'succeeded';
   const state = isRunTerminal(o.status) ? 'opinion.stopped' : 'opinion.checking';
   return (
     <li className="flex gap-3 px-4 py-3 text-sm" data-testid="review-opinion">
-      <Avatar kind="agent" name={o.agentName} size="sm" />
+      <Avatar kind="agent" name={o.agentName} src={agent?.avatar ?? null} slug={agent?.slug ?? null} size="sm" />
       <div className="min-w-0 flex-1 space-y-1">
         <p className="flex flex-wrap items-baseline gap-x-2">
           <span className="font-medium">{done ? o.agentName : t(state, { agent: o.agentName })}</span>

@@ -6,9 +6,12 @@ import { Avatar, CountBadge, RowMenu, StatusMark, agentStatus, cn, handleRowKey,
 import { dmPeer, isDirect } from './format';
 import { useDirectory } from './hooks';
 import type { ChannelSummary } from './types';
+import { RowHintMark, rowHint } from './row-hint';
 import { chatSidebarMessages } from './sidebar.messages';
 
 const { t } = chatSidebarMessages;
+
+const FACE_SLOT = 'grid w-6.5 shrink-0 place-items-center';
 
 export function ConversationFace({ channel, me }: { channel: ChannelSummary; me: Id }) {
   const { data } = useDirectory();
@@ -17,18 +20,21 @@ export function ConversationFace({ channel, me }: { channel: ChannelSummary; me:
   if (!isDirect(channel) || !peer) {
     const Icon = !isDirect(channel) ? (channel.kind === 'private' ? Lock : Hash) : Users;
     return (
-      <span aria-hidden className="grid size-5 shrink-0 place-items-center text-subtle">
+      <span aria-hidden className={cn(FACE_SLOT, 'text-subtle')}>
         <Icon className="size-3.5" />
       </span>
     );
   }
   if (peer.kind === 'agent') {
     const a = data?.agents.find((x) => x.id === peer.id);
-    const live = a?.status === 'working' || a?.status === 'blocked' ? a.status : undefined;
-    return <Avatar name={a?.name ?? t('agent')} src={a?.avatar ?? null} slug={a?.slug ?? null} kind="agent" size="xs" {...(live ? { status: live } : {})} />;
+    return <Avatar name={a?.name ?? t('agent')} src={a?.avatar ?? null} slug={a?.slug ?? null} kind="agent" size="sm" still />;
   }
   const u = data?.users.find((x) => x.id === peer.id);
-  return <Avatar name={u?.name ?? '?'} src={u?.avatarUrl ?? null} size="xs" status={presence} />;
+  return (
+    <span className={FACE_SLOT}>
+      <Avatar name={u?.name ?? '?'} src={u?.avatarUrl ?? null} size="xs" status={presence} />
+    </span>
+  );
 }
 
 function PeerStatus({ channel, me }: { channel: ChannelSummary; me: Id }) {
@@ -58,6 +64,10 @@ export interface ConversationRowProps {
 export function ConversationRow({ channel: c, me, title, active, unread, onOpen, menu, extra }: ConversationRowProps) {
   const rowMenu = useRowMenu(menu);
   const hasMenu = rowMenu.has;
+  const { data } = useDirectory();
+  const peer = dmPeer(c, me);
+  const hint = rowHint(peer?.kind === 'agent' ? data?.agents.find((x) => x.id === peer.id) : null, c.lastMessageAt);
+  const countInstead = unread && hint?.kind !== 'waiting';
   return (
     <li data-chat-row className="group/row relative" onContextMenu={rowMenu.onContextMenu}>
       <button
@@ -67,7 +77,7 @@ export function ConversationRow({ channel: c, me, title, active, unread, onOpen,
         onClick={onOpen}
         onKeyDown={(e) => handleRowKey(e, hasMenu ? { onMenu: rowMenu.open } : {})}
         className={cn(
-          'flex min-h-[30px] w-full items-center gap-2 rounded-sm px-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:min-h-touch',
+          'flex min-h-8 w-full items-center gap-2 rounded-sm px-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:min-h-touch',
           active ? 'bg-selected text-ink' : 'hover:bg-selected',
         )}
       >
@@ -77,9 +87,9 @@ export function ConversationRow({ channel: c, me, title, active, unread, onOpen,
           {isDirect(c) && <PeerStatus channel={c} me={me} />}
           {extra}
         </span>
-        {unread && (
-          <span className={cn('shrink-0', hasMenu && 'group-focus-within/row:invisible group-hover/row:invisible pointer-coarse:invisible')}>
-            <RowBadge unread={isDirect(c) ? Math.max(c.unread, c.mentions) : c.unread} mentions={isDirect(c) ? 0 : c.mentions} />
+        {(countInstead || hint) && (
+          <span className={cn('shrink-0', hasMenu && 'pointer-coarse:mr-8 pointer-fine:group-focus-within/row:invisible pointer-fine:group-hover/row:invisible')}>
+            {countInstead ? <RowBadge unread={isDirect(c) ? Math.max(c.unread, c.mentions) : c.unread} mentions={isDirect(c) ? 0 : c.mentions} /> : hint && <RowHintMark hint={hint} />}
           </span>
         )}
       </button>

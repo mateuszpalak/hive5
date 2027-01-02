@@ -35,6 +35,7 @@ import { ConversationList, ConversationRow, RowBadge } from './sidebar-rows';
 import { PinnedAgentsSection, useAgentTiles } from './PinnedAgents';
 import { openChatDialog } from './store';
 import type { ChannelSummary } from './types';
+import { RowHintMark, rowHint } from './row-hint';
 import { chatSidebarMessages } from './sidebar.messages';
 
 const { t } = chatSidebarMessages;
@@ -242,6 +243,8 @@ export function ChannelsSection() {
 
   const row = (c: ChannelSummary, groupId: string, kind: 'custom' | 'rest') => {
     const unread = isUnread(c, active);
+    const hint = rowHint(null, c.lastMessageAt);
+    const trailing = unread ? <ChannelUnread channel={c} /> : hint && <RowHintMark hint={hint} />;
     return (
       <SidebarTreeItem
         key={c.id}
@@ -253,7 +256,7 @@ export function ChannelsSection() {
         icon={c.kind === 'private' ? <Lock /> : <Hash />}
         label={<Label text={c.name} unread={unread} />}
         muted={c.id !== active && !unread}
-        {...(unread ? { trailing: <ChannelUnread channel={c} /> } : {})}
+        {...(trailing ? { trailing } : {})}
         onOpen={() => open(c.id)}
         menu={actions.itemMenu(c.id, [{ label: t('open'), icon: <Hash />, onSelect: () => open(c.id) }])}
         {...(kind === 'custom' ? { onMove: (delta: -1 | 1) => sg.setGroups((cur) => nudgeItem(cur, c.id, delta)) } : {})}

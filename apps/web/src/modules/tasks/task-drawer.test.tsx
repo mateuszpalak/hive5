@@ -13,6 +13,7 @@ let activity: object[] = [];
 vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: { children: React.ReactNode }) => <a href="/">{children}</a> }));
 vi.mock('@/shell', async () => ({
   ...(await vi.importActual<object>('@/lib/i18n')),
+  useAgentList: () => ({ data: [], isLoading: false }),
   ...(await vi.importActual<object>('@/lib/plain-text')),
   HandoffDialog: () => <div>handoff dialog</div>,
   slotEntries: () => (progressSlot ? [{ id: 'progress' }] : []),

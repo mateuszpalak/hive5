@@ -48,6 +48,7 @@ export interface DirectoryAgent {
   status: string;
   skills: string[];
   statusLine?: AgentStatusLine | null;
+  createdAt?: IsoDate | null;
 }
 
 export interface SearchHit {
