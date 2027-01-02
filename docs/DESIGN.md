@@ -23,7 +23,7 @@ utilities read them (`bg-panel`, `text-muted`, `border-line-strong`, `shadow-flo
 | Token | Dark | Light | Use |
 | --- | --- | --- | --- |
 | `bg` | #0b0b0c | #ffffff | content plane: pages, lists, chat, cards |
-| `panel` | #111113 | #fafaf9 | section panel, inspectors, composer, fields |
+| `panel` | #111113 | #fafaf9 | menu, inspectors, composer, fields |
 | `raised` | #1c1c1f | #eeeeec | avatars of people, meter tracks, icon tiles, skeletons, toggle off |
 | `ink` | #ededef | #18181b | primary text and icons; the neutral button fill |
 | `muted` | #8e8e96 | #62626a | secondary text, inactive nav (4.5:1 on `bg` and `panel`) |
@@ -60,10 +60,10 @@ and `link` = `on-waiting` (honey ink that reads on both themes), `accent-soft` =
 
 ## Type
 
-- **Inter** for everything, **JetBrains Mono** for code, commands, paths, IDs, limits, counters and
-  timestamps. Both are bundled from npm (`@fontsource-variable/inter`,
+- **The system font on Apple devices** (`-apple-system`, San Francisco) and **Inter** everywhere else (D236), **JetBrains Mono** for code, commands, paths, IDs, limits, counters and
+  timestamps. Inter and JetBrains Mono are bundled from npm (`@fontsource-variable/inter`,
   `@fontsource-variable/jetbrains-mono`, OFL-1.1, licence texts in `apps/web/public/fonts/`); nothing
-  loads from a font CDN at runtime. `font-display` is the same Inter with title tracking (brand
+  loads from a font CDN at runtime. `font-display` is the same face with title tracking (brand
   moments keep their size, not a different face).
 - The scale (D224; set in `styles.css`, so the Tailwind classes already use it):
 
@@ -86,7 +86,7 @@ and `link` = `on-waiting` (honey ink that reads on both themes), `accent-soft` =
 
 ## Planes, strokes and radii
 
-- **Planes:** `bg` for content, `panel` for the section panel, inspectors and the composer, `raised`
+- **Planes:** `bg` for content, `panel` for the menu, inspectors and the composer, `raised`
   for tiles, tracks and avatars. Separation is the `line` (7 %) and `line-strong` (12 %) hairlines,
   never a shadow.
 - **Hover and selection** are the `selected` overlay. A clickable card answers with a stronger stroke
@@ -105,42 +105,39 @@ and `link` = `on-waiting` (honey ink that reads on both themes), `accent-soft` =
 ## Shell (D113)
 
 The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; sizes are tokens:
-`w-rail`, `w-section-panel`, `h-topbar`, `h-statusbar`):
+`w-sidebar`, `h-topbar`, `h-statusbar`):
 
-- **Rail** 92 px on `bg` (`shell/Rail.tsx`, D223): one
-  button per section, an icon with its name under it, from the module registry (`navItems`; a module that is off drops out),
-  then at the bottom Marketplace, Help and Settings (`placement: 'footer'`, by `order`) and the
-  account avatar (`UserMenu`: profile, organizations, first steps, theme, sign out; it opens beside
-  the rail, `Menu align="beside"`, and sign out is an ink row with an icon, not danger). The current
-  section is on `selected` with `aria-current="page"`; a section with something unread (`useBadge`)
-  gets the count on honey (up to 99+), and its label and tooltip say with what it counts (`NavItem.badgeLabel`, D177: "Workflows: 2 gates to approve"). ↑/↓, Home and End move between the buttons.
-- **Section panel** 264 px on `panel` (`shell/SectionPanel.tsx`) for the active section: a heading
-  with an optional 24 px "+" (hidden on the section's own list page, where the page has its create button, D174;
-  `NavItem.panelAction`: new message, agent, workflow, automation,
-  document; Home: the organization and project switcher instead; at its bottom the logos of the apps that can be connected, `HomeApps`, D233), the section's **views**
-  (`NavItem.useViews`, rows with a quiet count or a waiting chip, whose tooltip says what is counted, `NavView.countLabel`; they link to the same routes the
-  page's tabs use, so nothing moves; a detail route marks the view it belongs to through
-  `NavView.match`, e.g. a workflow run marks Runs; a view with `onSelect` is an action row, such as
-  Help's Keyboard shortcuts, and is never current), then the module blocks registered for that section
-  (`sidebarSections` with `nav`; `placement: 'before-views'` puts a block above the views, as
-  Knowledge's list of places with its closed Filters fold; Chat's conversation filter, one quiet menu button, stays above
-  its blocks). Every row is one line. Home's views are Overview, Waiting for you (waiting chip; a grouped list with read-only details beside it, two screens below 1024 px, D190) and Inbox;
-  then due reminders, and ends with the
-  5-hour and week limit meters only when the status bar does not show them, and in the phone drawer (D223). A block may follow the route: a workflow run lists recent runs, the
-  workflow editor shows the step palette (it moves back into the page when the panel is collapsed or
-  on a phone), an automation's page lists the automations. ⌘\ / Ctrl+\ or the button at the left of the top bar collapses the panel to the rail
-  (remembered per person on this device); routes without a section have no panel.
+- **One menu** 244 px on `panel` (`shell/Sidebar.tsx`, D236; no line beside it). From the top: the app and the
+  project switcher with the conversation filter beside it, a warning when the connection is lost or a Claude limit is more than 80 % used
+  (`MenuWarnings.tsx`), then the scrolling part (`MainMenu.tsx`): the sections as rows (Home, Tasks, Review,
+  Workflows, Automations), **More** (Knowledge, Files; folded, remembered per person on the device, always open on one of its sections), and two
+  headed groups: Agents (the pinned ones and "All agents") and Chat (unread, channels, messages, People,
+  Reminders). A module says where its section goes with `NavItem.menuPlacement`. The current section is on
+  `selected` with `aria-current="page"`; a count (`useBadge`, up to 99+) is amber only for what waits for a
+  person, and the label says what it counts (`NavItem.badgeLabel`, D177). ↑/↓, Home and End move between the rows.
+- **Lists in the menu** are module blocks (`sidebarSections` with `nav`): `show: 'always'` on every page,
+  `show: 'detail'` only on the detail pages of the section (a workflow run lists the recent runs, an
+  automation lists the automations). Every row is one line. A 24 px "+" beside a group (`NavItem.panelAction`)
+  shows on hover and focus.
+- **The bottom of the menu** holds the limits and the load of the computer as rows with small meters
+  (`StatusBar variant="menu"`; the connection only while something is wrong), on Home also the logos of the
+  apps that can be connected (`HomeApps`, D233), then the account avatar (`UserMenu`), Marketplace, Help
+  (Support, What's new, Keyboard shortcuts, First steps), Settings and the Inbox bell (`MenuFoot.tsx`).
+- **Collapsed** with ⌘\ / Ctrl+\ or the button at the left of the top bar (remembered per person on this device),
+  the menu is gone; then the top bar also shows the bell, and the status bar shows at the bottom.
+- **In the Mac app** the menu lets the window's own blur through (`.menu-surface`, only with
+  `data-platform='macos'` and without `prefers-reduced-transparency`); everywhere else it is flat `panel`.
+  The panel colour covers 40 % there, and `muted` and `subtle` are stronger inside the menu, so text reads on any wallpaper.
 - **Top bar** 48 px (`shell/TopBar.tsx`): the collapse button, a breadcrumb (visible on detail pages and
-  when the section panel is collapsed, otherwise screen-reader text, D174; section / view; a detail
+  when the menu is collapsed, otherwise screen-reader text, D174; section / view; a detail
   page names its item instead of the view with `useBreadcrumbTail`, e.g. Agents / Code Reviewer), the
   `center` slot (conversation tabs), the `shell.topbar.before-search` slot (the open live preview
   button, D199; the search and the bell keep their place when it appears), the `actions` slot right before it (the "…" menu
-  of the screen, D216), "Search or jump to… ⌘K"
-  (opens the command palette), the `shell.topbar.end` slot (the Inbox bell) and
-  a neutral "New" menu (new message, new agent, new project). The Notice Island hangs under it.
+  of the screen, D216), the search field "Search or jump to…" (opens the command palette; an icon below `lg`) and, only
+  while the menu is collapsed, the `shell.topbar.end` slot (the Inbox bell; in the menu it gets `variant: 'menu'`). No line under it. The Notice Island hangs under it.
 - **Inspector** 280-400 px on `panel`, where a screen draws one (the task drawer): details of the
   selected item (D113, in part superseding D61).
-- **Status bar** 32 px, desktop only, 13 px `muted` on `panel` with a hairline above (D223): limits and
+- **Status bar** 32 px, desktop only and only while the menu is collapsed (D236), 13 px `muted` on `panel` with a hairline above (D223): limits and
   device load as one small meter each (the fullest value, or every value with a warning, D231), the decisions waiting for you
   (`on-waiting`; the same number as "Waiting for you" on Home, D177; when there are none, the agents working, if any), and at
   the right connection and sync. The other values, the battery, the other machines and the devices online are in the tooltips.
@@ -151,24 +148,23 @@ The frame every module plugs into (`app/Shell.tsx`, the parts in `app/shell/`; s
 - Planes are separated by `line` hairlines only.
 - **Phone** (below `md`): a 52 px top bar (menu, section name, the open live preview
   button, search, Inbox bell, new message), the bottom navigation with the first four sections and More (`shell/BottomNav.tsx`). The menu opens
-  the active section's panel as a drawer. More is a sheet: my profile row (role and organization),
+  as a drawer, with the limits as full meters. More is a sheet: my profile row (role and organization),
   a grid of the other sections, Marketplace, Help's pages and Settings, and the limit meters.
-- **Settings** list their groups and panels in the section panel (D113, replacing the two rows of
-  tabs of D105); a phone picks a panel from the overview instead (D212). The scope chip ("Only you", "Whole
+- **Settings** replace the sections in the same menu with their groups and panels and a "Back" to the page
+  they were opened from (`SettingsMenu.tsx`, D236). They also open with ⌘, / Ctrl+, and, in the Mac app, from the
+  application menu; a phone picks a panel from the overview instead (D212). The scope chip ("Only you", "Whole
   organization") stays, and the command palette has an entry per section. A panel that only an admin can open shows a
   quiet "admin" after its name (`NavView.note`), and the breadcrumb reads Settings / panel (only with the panel collapsed). The groups fold: Your account, Agents
   and Team are open by default, the current panel's group is always open, and the choice is remembered
   per person on the device (D174).
-- **Help** is an item at the bottom of the rail; its panel lists Support, What's new, Keyboard
-  shortcuts and First steps.
-- Where a section's views are in the panel, the page's own `NavTabs` show only on phones
-  (`className="md:hidden"`).
+- The views of a section (`NavItem.useViews`) are the page's own `NavTabs` at every width, not rows of the menu
+  (D236), except in Settings. On a computer the tabs have no frames and no icons, and their counts are plain grey numbers.
 - The small Guide chat window (desktop companion, `windowRole === 'guide-chat'`) has its own frame:
   a 48 px header with the Guide's bee and "Only this conversation", then the conversation.
 
 ## Sidebar lists and counters
 
-- Section labels in the panel are sentence case, 12 px medium (`text-xs`), `text-subtle`, never
+- Section labels in the menu are sentence case, 12 px medium (`text-xs`), `text-subtle`, never
   uppercase.
 - Nav rows: 32 px minimum (touch: 44), `rounded-sm`, `text-muted`; hover and the current row on
   `selected`, the current row's text `ink`.
@@ -483,7 +479,7 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   is flat sections (`ListSection`), its properties compact rows (empty ones are "Add…" actions), its comments chat bubbles (D70).
 
 - **The Settings panel layout** (D113, PLQ-704): the content column is left-aligned, at most 780 px
-  wide, 48 px from the section panel on wide screens. It starts with the panel's name as the page
+  wide, 48 px from the menu on wide screens. It starts with the panel's name as the page
   title (22 px), its hint as one muted line and the scope chip with its sentence (D105), only when
   all its sections change the same people (D212). Inside
   Settings (`BoxedListSections`) every `ListSection` is a box: a `line-strong` stroke, radius 12, the
@@ -572,7 +568,7 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
   what is listed above; "Counters and status" is closed while all is fine, names every number that is not zero, and is open by itself
   when something is wrong, stuck or waiting that a visible "Waiting for you" does not list (otherwise it stays closed and says
   "Apart from what waits for you, everything is fine"); "Recent activity" and "Agent cost" start closed. The choice is remembered on that device.
-  "My Claude limits" shows only when the status bar does not show the limits, and on a phone. A widget without content takes no room.
+  "My Claude limits" shows only when the menu and the status bar do not show the limits, and on a phone. A widget without content takes no room.
   "First steps" is on Home only, not in the Inbox.
 - **All tasks** without a picked project (`tasks/AllTasks.tsx`, D225): a section per project with its columns that hold tasks,
   at most four cards each and "Open the board"; projects without tasks are one line at the end. Cards open the task; they are moved on the board of the project.
@@ -598,7 +594,7 @@ items, inbox items, devices, tokens, members, people) is **one grouped list**, n
 
 The two screens before a session (`app/LoginPage.tsx`, `app/FirstRunPage.tsx`, `app/first-run`) are
 brand moments. The logo is the app icon with "Hive5" (`app/brand/AppIcon.tsx`, the same mark as the
-section panel, D122, D123); the bees there fly (`FlyingBee`, mood `flying`: a slow hover with
+menu, D122, D123); the bees there fly (`FlyingBee`, mood `flying`: a slow hover with
 buzzing wings, still under `prefers-reduced-motion`).
 
 - **Sign-in** is two planes on wide screens: a brand panel on `panel` (logo, three flying plush bees with the Guide
@@ -746,7 +742,7 @@ drawers 500 ms). Durations: `--motion-instant` 50 ms,
 - Spatial motion (D173) uses `motion/react` with a spring from `@/ui` (`spring.follow` for
   dragging, `spring.settle` for a release, `spring.soft` for panels and layout, `spring.noBounce`
   for frequent changes): the selected `Tabs` indicator (underline and segmented) slides with
-  `layoutId`, and so does the selection in the rail, in the section panel and in pill tabs
+  `layoutId`, and so does the selection in pill tabs
   (`NavTabs`, `Tabs variant="pill"`), all through `SelectionMark` from `@/ui`. A chat message that
   arrives while the channel is open rises in (`useArrivals`); loaded history does not. On the kanban a card that changes place (a move from its menu, another person, Linear) flies from its old spot to the new one above the lanes (`useCardMotion`, a copy in a fixed layer so the lane does not clip it); a new card rises in; a drag keeps dnd-kit's own motion. A changing count rolls (`RollingNumber`: up from below when it grows, down from above when it shrinks, tabular figures, no layout shift); `CountBadge` and the kanban lane counts use it. The page content rises in 8 px when the user moves to another section (not on
   the first load, not inside a section: another channel, agent, tab or filter changes in place). It starts half visible, so the screen is never empty, and it is the only page transition: the router starts no view transition. `MotionConfig reducedMotion="user"` wraps the app.

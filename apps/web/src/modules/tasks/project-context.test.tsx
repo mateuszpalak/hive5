@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { cleanup, render, screen } from '@testing-library/react';
 
 const BOARDS = [
   { id: 'main', projectId: 'p1', name: 'Główna', isDefault: true },
@@ -52,18 +51,6 @@ vi.mock('@/shell', async () => {
     useBreadcrumbTail: () => undefined,
     TopBarActions: () => null,
     useMediaQuery: () => false,
-    usePanelCollapsed: () => [false, () => undefined],
-    SidebarItem: ({ label, active, onClick }: { label: string; active?: boolean; onClick?: () => void }) => (
-      <button type="button" aria-current={active ? 'page' : undefined} onClick={onClick}>
-        {label}
-      </button>
-    ),
-    SidebarNavGroup: ({ label, children }: { label?: string; children: ReactNode }) => (
-      <div>
-        <p>{label}</p>
-        {children}
-      </div>
-    ),
     useSession: () => ({
       project,
       projects,
@@ -87,10 +74,10 @@ vi.mock('./Board', () => ({ Board: () => <div data-testid="board" /> }));
 vi.mock('./boards', () => ({ BoardsDialog: () => null, BoardSwitcher: () => null }));
 vi.mock('./dialogs', () => ({ ColumnsDialog: () => null, CreateTaskDialog: () => null }));
 vi.mock('./AllTasks', () => ({ AllTasks: () => <p>wszystkie zadania</p> }));
+vi.mock('./TaskViewTabs', () => ({ TaskViewTabs: () => null }));
 vi.mock('./TaskDrawer', () => ({ TaskDrawer: () => null }));
 vi.mock('./parts', () => ({ LinearGlyph: () => null, useActorLookup: () => ({ options: undefined }) }));
 
-import { BoardsSection } from './Sidebar';
 import { TasksPage } from './TasksPage';
 
 beforeEach(() => {
@@ -120,42 +107,5 @@ describe('TasksPage project context (PLQ-460)', () => {
     render(<TasksPage />);
     expect(screen.getByText('wszystkie zadania')).toBeTruthy();
     expect(screen.queryByTestId('board')).toBeNull();
-  });
-});
-
-describe('Zadania section sidebar (PLQ-460)', () => {
-  it('lists the boards of the top bar project, not the projects', () => {
-    project = { id: 'p1', name: 'Platforma' };
-    settings = { tasks: { lastBoard: { p1: 'pay' } } };
-    render(<BoardsSection />);
-    expect(screen.queryByRole('button', { name: 'Sklep' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Płatności' }).getAttribute('aria-current')).toBe('page');
-    expect(screen.getByRole('button', { name: 'Główna' }).getAttribute('aria-current')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Wszystkie tablice' }));
-    expect(updateSettings).toHaveBeenCalledWith({ tasks: { lastBoard: { p1: 'all' } } });
-    expect(navigate).not.toHaveBeenCalled();
-  });
-
-  it('opens the board screen from another page and remembers the board', () => {
-    project = { id: 'p1', name: 'Platforma' };
-    pathname = '/dashboard';
-    render(<BoardsSection />);
-    fireEvent.click(screen.getByRole('button', { name: 'Płatności' }));
-    expect(updateSettings).toHaveBeenCalledWith({ tasks: { lastBoard: { p1: 'pay' } } });
-    expect(navigate).toHaveBeenCalledWith({ to: '/tasks' });
-  });
-
-  it('lists the projects while the top bar says „Wszystkie projekty”, and opens the one that is picked (PLQ-974)', () => {
-    pathname = '/dashboard';
-    render(<BoardsSection />);
-    fireEvent.click(screen.getByRole('button', { name: 'Sklep' }));
-    expect(setProject).toHaveBeenCalledWith('p2');
-    expect(navigate).toHaveBeenCalledWith({ to: '/tasks' });
-  });
-
-  it('says there are no projects when the org has none', () => {
-    projects = [];
-    render(<BoardsSection />);
-    expect(screen.getByText('Brak projektów')).toBeTruthy();
   });
 });

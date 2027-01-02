@@ -4,6 +4,7 @@ import { useRouterState } from '@tanstack/react-router';
 import { onOpenShortcutsHelp, openCommandPalette, openShortcutsHelp } from '@/lib/commands';
 import { touchRecent } from '@/lib/recents';
 import { detectMac, isModalOpen, matchesShortcut, OTHER_SHORTCUTS, SHELL_SHORTCUTS, shortcutGroupLabel, shortcutLabel, type ShortcutGroup } from '@/lib/shortcuts';
+import { platform } from '@/platform';
 import { Dialog, toast } from '@/ui';
 import { ShortcutKeys, useNavigateTo } from './CommandPalette';
 import { nextWaiting } from './next-waiting';
@@ -14,6 +15,7 @@ import { statusDashboardKey } from './status-bar/data';
 import { shellMessages } from './messages';
 
 const IS_MAC = detectMac();
+const SETTINGS_PATH = '/settings';
 
 export function GlobalShortcuts() {
   const { org, user, project } = useSession();
@@ -25,6 +27,8 @@ export function GlobalShortcuts() {
 
   const state = useRef({ pathname, navigateTo, userId: user.id, orgId: org.id, projectId, qc });
   state.current = { pathname, navigateTo, userId: user.id, orgId: org.id, projectId, qc };
+
+  useEffect(() => platform.onOpenSettings(() => state.current.navigateTo(SETTINGS_PATH)), []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -49,6 +53,11 @@ export function GlobalShortcuts() {
       if (matchesShortcut(e, 'mod+\\', IS_MAC)) {
         e.preventDefault();
         togglePanelCollapsed(s.userId);
+        return;
+      }
+      if (matchesShortcut(e, 'mod+,', IS_MAC)) {
+        e.preventDefault();
+        s.navigateTo(SETTINGS_PATH);
         return;
       }
       if (matchesShortcut(e, 'mod+j', IS_MAC)) {

@@ -59,6 +59,7 @@ vi.mock('./api', () => ({
   useAssignees: () => ({ data: undefined }),
 }));
 vi.mock('./dialogs', () => ({ CreateTaskDialog: ({ projectId, projects }: { projectId: string; projects: unknown[] }) => <p>{`nowe w ${projectId} z ${projects.length}`}</p> }));
+vi.mock('./TaskViewTabs', () => ({ TaskViewTabs: () => null }));
 vi.mock('./TaskDrawer', () => ({ TaskDrawer: () => null }));
 
 import { AllTasks } from './AllTasks';
@@ -115,7 +116,7 @@ describe('All tasks without a project (PLQ-974)', () => {
     expect(screen.getByRole('region', { name: 'Płatności' })).toBeTruthy();
   });
 
-  it('opens the new task dialog with a choice of project, also from the panel', () => {
+  it('opens the new task dialog with a choice of project, also from the menu', () => {
     render(<AllTasks />);
     act(() => openNewTask());
     expect(screen.getByText('nowe w p1 z 3')).toBeTruthy();

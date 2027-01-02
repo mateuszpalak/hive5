@@ -4,7 +4,8 @@ import { defineWebModule } from '@/shell';
 import { dashboardMessages } from './messages';
 import { fetchDashboard } from './fetch';
 import { InboxBell } from './InboxBell';
-import { useDashboardViews } from './views';
+import { homeMessages } from './home.messages';
+import { useDashboardViews, useDecisionsWaiting } from './views';
 
 export default defineWebModule({
   id: 'dashboard',
@@ -19,6 +20,9 @@ export default defineWebModule({
       icon: House,
       order: 1,
       useViews: useDashboardViews,
+      useBadge: useDecisionsWaiting,
+      badgeTone: 'waiting',
+      badgeLabel: (count) => homeMessages.t('needs.count', { count }),
     },
   ],
   slots: {

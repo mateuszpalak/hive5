@@ -4,7 +4,6 @@ import { defineWebModule } from '@/shell';
 import { tasksMessages } from './messages';
 import { tasksPaletteSources } from './palette';
 import { NewTaskAction } from './panel-action';
-import { BoardsSection } from './Sidebar';
 import { useTasksViews, validateTasksSearch } from './views';
 
 const TasksPage = lazyRouteComponent(() => import('./TasksPage'), 'TasksPage');
@@ -26,8 +25,6 @@ export default defineWebModule({
       order: 15,
       useViews: useTasksViews,
       panelAction: NewTaskAction,
-      pageHasPanelAction: true,
     },
   ],
-  sidebarSections: [{ id: 'tasks.boards', nav: '/tasks', order: 10, component: BoardsSection }],
 });

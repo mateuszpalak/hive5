@@ -3,7 +3,6 @@ import { SidebarAddButton, useSession } from '@/shell';
 import { cn } from '@/ui';
 import { useAutomations } from './api';
 import { openNewAutomation } from './new-automation';
-import { TemplatesBlock } from './Templates';
 import type { AutomationDef } from './types';
 import { automationsMessages } from './messages';
 
@@ -60,10 +59,5 @@ export function AutomationsPanelBlock() {
   const openId = useOpenAutomationId();
   const { project } = useSession();
   const shown = useAutomations().data?.filter((a) => !project || !a.projectId || a.projectId === project.id);
-  return (
-    <>
-      {openId && !!shown?.length && <AutomationList openId={openId} shown={shown} />}
-      <TemplatesBlock folded={shown?.length !== 0} />
-    </>
-  );
+  return openId && shown?.length ? <AutomationList openId={openId} shown={shown} /> : null;
 }

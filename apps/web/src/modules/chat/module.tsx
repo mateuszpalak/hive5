@@ -16,8 +16,6 @@ import { useChatBadge } from './hooks';
 import { chatApi } from './api';
 import { ActivityHeartbeat, ChatShortcuts, chatPaletteSources, useChatChannels, useChatDirectory } from './palette';
 import { ChannelsSection, DirectMessagesSection, PinnedAgentsBlock, UnreadSection, useChatSidebarCounts } from './Sidebar';
-import { HomeRemindersBlock } from './home-blocks';
-import { NewMessageAction } from './panel-action';
 import { chatSidebarMessages } from './sidebar.messages';
 import { useChatViews } from './views';
 
@@ -63,15 +61,14 @@ export default defineWebModule({
       badgeLabel: (count) => chatSidebarMessages.t('unreadForMe', { count }),
       match: ['/channels', '/canvas'],
       useViews: useChatViews,
-      panelAction: NewMessageAction,
+      menuPlacement: 'section',
     },
   ],
   sidebarSections: [
-    { id: 'chat.pinned', nav: '/chat', order: 0, component: PinnedAgentsBlock, filters: ['all', 'dm', 'agents'] },
-    { id: 'chat.unread', nav: '/chat', order: 5, component: UnreadSection, filters: ['unread', 'mentions'] },
-    { id: 'chat.channels', nav: '/chat', order: 10, component: ChannelsSection },
-    { id: 'chat.dms', nav: '/chat', order: 20, component: DirectMessagesSection, filters: ['all', 'dm', 'agents'] },
-    { id: 'chat.home.reminders', nav: '/dashboard', order: 30, component: HomeRemindersBlock },
+    { id: 'chat.pinned', nav: '/agents', order: 0, component: PinnedAgentsBlock, show: 'always', filters: ['all', 'dm', 'agents'] },
+    { id: 'chat.unread', nav: '/chat', order: 5, component: UnreadSection, show: 'always', filters: ['unread', 'mentions'] },
+    { id: 'chat.channels', nav: '/chat', order: 10, component: ChannelsSection, show: 'always' },
+    { id: 'chat.dms', nav: '/chat', order: 20, component: DirectMessagesSection, show: 'always', filters: ['all', 'dm', 'agents'] },
   ],
   useSidebarCounts: useChatSidebarCounts,
   settingsCards: [
